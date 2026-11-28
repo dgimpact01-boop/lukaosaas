@@ -1,0 +1,2743 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  ClipboardList,
+  LayoutGrid,
+  Wallet,
+  Users,
+  Search,
+  Phone,
+  MapPin,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  ClipboardCheck,
+  PackageCheck,
+  Navigation,
+  ArrowRight,
+  Banknote,
+  Plus,
+  Minus,
+  Pencil,
+  Info,
+  Store,
+  Truck,
+  ShieldCheck,
+  UserCheck,
+  UserX,
+  Clock,
+  Image as ImageIcon,
+  Film,
+  Upload,
+  X,
+  EyeOff,
+  Eye,
+  Trash2,
+  Ban,
+} from "lucide-react";
+import { AdminPermissions, Order, Product, TeamMember, UserRole } from "@/types";
+import { AdminBottomNav, AdminTab } from "./AdminBottomNav";
+import { TopSellersCard } from "./TopSellersCard";
+import { PeriodAnalyticsCard } from "@/components/dashboard/PeriodAnalyticsCard";
+import { PeriodSelection } from "@/lib/format/period";
+import { formatFCFA } from "@/lib/format/money";
+import { formatDateSN } from "@/lib/format/date";
+import { uploadMarketingMedia } from "@/lib/supabase/data";
+
+interface AdminWorkspaceProps {
+  orders: Order[];
+  periodOrders: Order[];
+  periodSelection: PeriodSelection;
+  onChangePeriod: (next: PeriodSelection) => void;
+  products: Product[];
+  team: TeamMember[];
+  onUpdateTeam: React.Dispatch<React.SetStateAction<TeamMember[]>>;
+  onAddTeamMember?: (member: Omit<TeamMember, "id">) => void;
+  onUpdateTeamMember?: (
+    memberId: string,
+    patch: Partial<Pick<TeamMember, "status" | "permissions" | "vendorTier">>
+  ) => void;
+  onDeleteTeamMember?: (memberId: string) => void;
+  onUpdateOrder: (orderId: string, patch: Partial<Order>) => void;
+  onUpdateProduct: (productId: string, patch: Partial<Product>) => void;
+  onAddProduct: (product: Product) => void;
+  onDeleteProduct?: (productId: string) => void;
+  onRoleChange: (role: UserRole) => void;
+  isSuperAdmin: boolean;
+  currentUserId?: string;
+  permissions: AdminPermissions;
+}
+
+interface PayoutRecord {
+  id: string;
+  vendorName: string;
+  operator: "Wave" | "Orange Money";
+  phone: string;
+  amount: number;
+  date: string;
+  note: string;
+}
+
+const DRIVERS_LIST = [
+  "Cheikh Ndiaye — Moto Dakar",
+  "Ibrahima Fall — Dakar Centre",
+  "Modou Sène — Régions / Thiès",
+];
+
+const CANCELLATION_REASONS = [
+  "Client injoignable",
+  "Client a annulé / changé d'avis",
+  "Adresse introuvable",
+  "Faux numéro",
+  "Autre motif",
+];
+
+const LIFECYCLE_STEPS = [
+  { key: "Nouvelle", short: "Nouvelle" },
+  { key: "Confirmée", short: "Confirmée" },
+  { key: "En préparation", short: "Prépa." },
+  { key: "En route", short: "En route" },
+  { key: "Livrée", short: "Livrée" },
+] as const;
+
+const INITIAL_TEAM: TeamMember[] = [
+  {
+    id: "usr-1",
+    name: "Moussa Diop",
+    role: "Vendeur",
+    phone: "+221 77 458 90 12",
+    email: "moussa.diop@lukao.sn",
+    city: "Dakar",
+    joinedDate: "2026-10-12T09:00:00Z",
+    status: "actif",
+  },
+  {
+    id: "usr-2",
+    name: "Cheikh Ndiaye",
+    role: "Livreur",
+    phone: "+221 77 812 45 60",
+    city: "Dakar & Banlieue",
+    joinedDate: "2026-10-18T11:30:00Z",
+    status: "actif",
+  },
+  {
+    id: "usr-admin-ops",
+    name: "Aminata Diallo",
+    role: "Admin",
+    phone: "+221 77 309 41 22",
+    email: "aminata.ops@lukao.sn",
+    city: "Dakar (Bureau)",
+    joinedDate: "2026-10-25T10:00:00Z",
+    status: "actif",
+    permissions: {
+      manageOrders: true,
+      manageCatalog: true,
+      viewFinancesAndCash: false,
+      manageVendorPayouts: false,
+      viewTopSellers: false,
+    },
+  },
+  {
+    id: "usr-3",
+    name: "Sokhna Mbaye",
+    role: "Vendeur",
+    phone: "+221 78 304 19 88",
+    city: "Pikine",
+    joinedDate: "2026-11-21T08:40:00Z",
+    status: "en_attente",
+  },
+  {
+    id: "usr-4",
+    name: "Lamine Gueye",
+    role: "Livreur",
+    phone: "+221 76 519 42 10",
+    city: "Thiès",
+    joinedDate: "2026-11-20T16:15:00Z",
+    status: "en_attente",
+  },
+];
+
+const INITIAL_PAYOUT_HISTORY: PayoutRecord[] = [
+  {
+    id: "PAY-2026-089",
+    vendorName: "Moussa Diop",
+    operator: "Wave",
+    phone: "+221 77 458 90 12",
+    amount: 42500,
+    date: "2026-11-15T17:00:00Z",
+    note: "Versement hebdomadaire Wave (hors plateforme)",
+  },
+  {
+    id: "PAY-2026-088",
+    vendorName: "Aïssatou Sow",
+    operator: "Orange Money",
+    phone: "+221 77 601 23 44",
+    amount: 31000,
+    date: "2026-11-15T16:40:00Z",
+    note: "Versement hebdomadaire Orange Money (hors plateforme)",
+  },
+];
+
+function normalizeStatus(status: Order["deliveryStatus"]): string {
+  if (status === "Non expédié") return "Nouvelle";
+  if (status === "Livré") return "Livrée";
+  if (status === "En cours") return "En route";
+  if (status === "Annulé") return "Annulée";
+  return status;
+}
+
+export function AdminWorkspace({
+  orders,
+  periodOrders,
+  periodSelection,
+  onChangePeriod,
+  products,
+  team,
+  onUpdateTeam,
+  onAddTeamMember,
+  onUpdateTeamMember,
+  onDeleteTeamMember,
+  onUpdateOrder,
+  onUpdateProduct,
+  onAddProduct,
+  onDeleteProduct,
+  onRoleChange,
+  isSuperAdmin,
+  currentUserId,
+  permissions,
+}: AdminWorkspaceProps) {
+  const canViewFinances = isSuperAdmin || permissions.viewFinancesAndCash;
+  const canManagePayouts = isSuperAdmin || permissions.manageVendorPayouts;
+  const canViewTopSellers = isSuperAdmin || permissions.viewTopSellers;
+
+  const [adminTab, setAdminTab] = useState<AdminTab>("commandes");
+  const effectiveTab: AdminTab =
+    adminTab === "versements" && !canManagePayouts ? "commandes" : adminTab;
+
+  const [filterStatus, setFilterStatus] = useState<string>("Toutes");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Ajout membre Équipe + permissions granulaires
+  const [showAddMember, setShowAddMember] = useState(false);
+  const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberPhone, setNewMemberPhone] = useState("+221 ");
+  const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberRole, setNewMemberRole] =
+    useState<TeamMember["role"]>("Vendeur");
+  const [newMemberPerms, setNewMemberPerms] = useState<AdminPermissions>({
+    manageOrders: true,
+    manageCatalog: true,
+    viewFinancesAndCash: false,
+    manageVendorPayouts: false,
+    viewTopSellers: false,
+  });
+  const [editingPermsMemberId, setEditingPermsMemberId] = useState<string | null>(
+    null
+  );
+
+  // Annulation
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelNotes, setCancelNotes] = useState("");
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Catalogue édition & ajout (avec Médias Marketing synchronisés Vendeur)
+  const [editingProdId, setEditingProdId] = useState<string | null>(null);
+  const [editRecommended, setEditRecommended] = useState<number>(0);
+  const [editFloor, setEditFloor] = useState<number>(0);
+  const [editProGain, setEditProGain] = useState<number>(0);
+  const [editSimpleGain, setEditSimpleGain] = useState<number>(0);
+  const [editStock, setEditStock] = useState<number>(0);
+  const [editPhotos, setEditPhotos] = useState<string[]>(["", "", ""]);
+  const [editVideoUrl, setEditVideoUrl] = useState<string>("");
+  const [editVideoMime, setEditVideoMime] = useState<string>("video/mp4");
+  const [editVideoLabel, setEditVideoLabel] = useState<string>("");
+  const [editPitchText, setEditPitchText] = useState<string>("");
+
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [newProdName, setNewProdName] = useState("");
+  const [newProdCategory, setNewProdCategory] =
+    useState<Product["category"]>("Électronique");
+  const [newProdDesc, setNewProdDesc] = useState("");
+  const [newProdRecommended, setNewProdRecommended] = useState<number>(15000);
+  const [newProdFloor, setNewProdFloor] = useState<number>(11000);
+  const [newProdProGain, setNewProdProGain] = useState<number>(4000);
+  const [newProdSimpleGain, setNewProdSimpleGain] = useState<number>(2500);
+  const [newProdStock, setNewProdStock] = useState<number>(20);
+  const [newProdPhotos, setNewProdPhotos] = useState<string[]>(["", "", ""]);
+  const [newProdVideoUrl, setNewProdVideoUrl] = useState<string>("");
+  const [newProdVideoMime, setNewProdVideoMime] = useState<string>("video/mp4");
+  const [newProdVideoLabel, setNewProdVideoLabel] = useState<string>(
+    "Format Statut WhatsApp (15s)"
+  );
+  const [newProdPitchText, setNewProdPitchText] = useState<string>("");
+
+  // Versements vendeurs (100% calculés sur les vraies commandes Supabase — 0 FCFA par défaut)
+  const [payoutHistory, setPayoutHistory] = useState<PayoutRecord[]>([]);
+  const [payoutFeedback, setPayoutFeedback] = useState<string | null>(null);
+  const [confirmHideProdId, setConfirmHideProdId] = useState<string | null>(null);
+  const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
+
+  // =========================================================
+  // CALCULS KPI EN DIRECT (FCFA)
+  // =========================================================
+  const activeOrders = periodOrders.filter((o) => {
+    const s = normalizeStatus(o.deliveryStatus);
+    return s !== "Livrée" && s !== "Annulée";
+  });
+
+  const deliveredOrders = orders.filter(
+    (o) => normalizeStatus(o.deliveryStatus) === "Livrée"
+  );
+
+  const driverCashToVerify = deliveredOrders
+    .filter((o) => o.paymentMethod === "cash" && !o.adminCashVerified)
+    .reduce((sum, o) => sum + o.totalAmount, 0);
+
+  // Groupement dynamique des gains « À payer » par vendeur réel
+  const unpaidDeliveredOrders = deliveredOrders.filter((o) => !o.vendorPaid);
+  const vendorPayableList = Array.from(
+    unpaidDeliveredOrders.reduce((map, o) => {
+      const name = o.vendorName || "Vendeur";
+      const existing = map.get(name) || { vendorName: name, amount: 0, orders: [] as Order[] };
+      existing.amount += o.commissionTotal;
+      existing.orders.push(o);
+      map.set(name, existing);
+      return map;
+    }, new Map<string, { vendorName: string; amount: number; orders: Order[] }>())
+      .values()
+  );
+
+  const totalVendorsPayable = unpaidDeliveredOrders.reduce(
+    (sum, o) => sum + o.commissionTotal,
+    0
+  );
+  const paidDeliveredTotal = deliveredOrders
+    .filter((o) => o.vendorPaid)
+    .reduce((sum, o) => sum + o.commissionTotal, 0);
+  const totalAlreadyPaid = Math.max(
+    paidDeliveredTotal,
+    payoutHistory.reduce((sum, p) => sum + p.amount, 0)
+  );
+  const pendingUsersCount = team.filter((m) => m.status === "en_attente").length;
+
+  // =========================================================
+  // HANDLERS COMMANDES
+  // =========================================================
+  const handleAdvanceStatus = (order: Order) => {
+    const current = normalizeStatus(order.deliveryStatus);
+    if (current === "Nouvelle") {
+      onUpdateOrder(order.id, {
+        deliveryStatus: "Confirmée",
+        statusKey: "confirmee",
+      });
+    } else if (current === "Confirmée") {
+      onUpdateOrder(order.id, {
+        deliveryStatus: "En préparation",
+        statusKey: "preparation",
+      });
+    } else if (current === "En préparation") {
+      onUpdateOrder(order.id, {
+        deliveryStatus: "En route",
+        statusKey: "en_route",
+      });
+    } else if (current === "En route") {
+      onUpdateOrder(order.id, {
+        deliveryStatus: "Livrée",
+        statusKey: "livree",
+        cashCollectedByLukao: true,
+      });
+    }
+    if (cancellingOrderId === order.id) setCancellingOrderId(null);
+  };
+
+  const handleConfirmCancel = (orderId: string) => {
+    if (!cancelReason) {
+      setCancelError("Veuillez choisir un motif d'annulation.");
+      return;
+    }
+    if (!cancelNotes.trim()) {
+      setCancelError("Veuillez saisir une note de précision.");
+      return;
+    }
+    onUpdateOrder(orderId, {
+      deliveryStatus: "Annulée",
+      statusKey: "annulee",
+      cancellationReason: cancelReason,
+      cancellationDetails: cancelNotes.trim(),
+      commissionTotal: 0,
+      cashCollectedByLukao: false,
+      adminCashVerified: false,
+    });
+    setCancellingOrderId(null);
+    setCancelReason("");
+    setCancelNotes("");
+    setCancelError(null);
+  };
+
+  // =========================================================
+  // HANDLERS CATALOGUE & MÉDIAS MARKETING
+  // =========================================================
+  const handlePhotoFileChange = async (
+    index: number,
+    file: File | undefined,
+    mode: "new" | "edit"
+  ) => {
+    if (!file) return;
+    const uploaded = await uploadMarketingMedia(file, "photos");
+    if (uploaded?.publicUrl) {
+      if (mode === "new") {
+        setNewProdPhotos((prev) => {
+          const next = [...prev];
+          next[index] = uploaded.publicUrl;
+          return next;
+        });
+      } else {
+        setEditPhotos((prev) => {
+          const next = [...prev];
+          next[index] = uploaded.publicUrl;
+          return next;
+        });
+      }
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (mode === "new") {
+        setNewProdPhotos((prev) => {
+          const next = [...prev];
+          next[index] = result;
+          return next;
+        });
+      } else {
+        setEditPhotos((prev) => {
+          const next = [...prev];
+          next[index] = result;
+          return next;
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Sélectionne Photo HD 1 en priorité, sinon aléatoirement parmi Photo HD 2 et Photo HD 3 disponibles
+  const pickProfilePhoto = (photosArr: string[]): string | undefined => {
+    if (photosArr[0]) return photosArr[0];
+    const fallbacks = [photosArr[1], photosArr[2]].filter(Boolean);
+    if (fallbacks.length === 0) return undefined;
+    return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+  };
+
+  const handleVideoFileChange = async (
+    file: File | undefined,
+    mode: "new" | "edit"
+  ) => {
+    if (!file) return;
+    const uploaded = await uploadMarketingMedia(file, "videos");
+    const finalUrl = uploaded?.publicUrl || URL.createObjectURL(file);
+    const mime = uploaded?.mimeType || file.type || "video/mp4";
+    if (mode === "new") {
+      setNewProdVideoUrl(finalUrl);
+      setNewProdVideoMime(mime);
+      setNewProdVideoLabel(file.name);
+    } else {
+      setEditVideoUrl(finalUrl);
+      setEditVideoMime(mime);
+      setEditVideoLabel(file.name);
+    }
+  };
+
+  const startEditProduct = (prod: Product) => {
+    setEditingProdId(prod.id);
+    setEditRecommended(prod.recommendedPrice);
+    setEditFloor(prod.floorPrice);
+    setEditProGain(prod.proGain ?? prod.commission);
+    setEditSimpleGain(prod.simpleGain ?? Math.max(500, prod.commission - 1000));
+    setEditStock(prod.stockCount);
+    setEditPhotos([
+      prod.photos?.[0] || "",
+      prod.photos?.[1] || "",
+      prod.photos?.[2] || "",
+    ]);
+    setEditVideoUrl(prod.videoUrl || "");
+    setEditVideoMime(prod.videoMimeType || "video/mp4");
+    setEditVideoLabel(prod.videoLabel || prod.videoFormat || "Format Statut WhatsApp (15s)");
+    setEditPitchText(prod.pitchText || "");
+  };
+
+  const saveEditProduct = (prodId: string) => {
+    const safeRec = Math.max(0, editRecommended);
+    const safeFloor = Math.min(safeRec, Math.max(0, editFloor));
+    const safeProGain = Math.max(0, editProGain);
+    const safeSimpleGain = Math.max(0, editSimpleGain);
+    const safeStock = Math.max(0, editStock);
+    const cleanedPhotos = editPhotos.filter(Boolean);
+    const chosenProfile = pickProfilePhoto(editPhotos);
+    onUpdateProduct(prodId, {
+      recommendedPrice: safeRec,
+      floorPrice: safeFloor,
+      commission: safeProGain,
+      proGain: safeProGain,
+      simpleGain: safeSimpleGain,
+      stockCount: safeStock,
+      status: safeStock > 0 ? "disponible" : "rupture",
+      photos: editPhotos,
+      profilePhoto: chosenProfile,
+      photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 3,
+      videoUrl: editVideoUrl || undefined,
+      videoMimeType: editVideoMime || "video/mp4",
+      videoLabel: editVideoLabel.trim() || "Format Statut WhatsApp (15s)",
+      pitchText: editPitchText.trim(),
+    });
+    setEditingProdId(null);
+  };
+
+  const adjustStock = (prod: Product, delta: number) => {
+    const nextStock = Math.max(0, prod.stockCount + delta);
+    onUpdateProduct(prod.id, {
+      stockCount: nextStock,
+      status: nextStock > 0 ? "disponible" : "rupture",
+    });
+  };
+
+  const handleCreateProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProdName.trim()) return;
+    const safeRec = Math.max(1000, newProdRecommended);
+    const safeFloor = Math.min(safeRec, Math.max(500, newProdFloor));
+    const safeStock = Math.max(0, newProdStock);
+    const cleanedPhotos = newProdPhotos.filter(Boolean);
+    const chosenProfile = pickProfilePhoto(newProdPhotos);
+    const defaultPitch = `🔥 ${newProdName.trim()} disponible à Dakar ! ${newProdDesc.trim() ? newProdDesc.trim() + " " : ""
+      }Prix promo : ${formatFCFA(safeRec)}. Livraison gratuite à Dakar, paiement à la réception ! 🇸🇳`;
+
+    const newProd: Product = {
+      id: `prod-${Date.now()}`,
+      name: newProdName.trim(),
+      category: newProdCategory,
+      description:
+        newProdDesc.trim() ||
+        "Produit en stock à Dakar, prêt pour livraison rapide.",
+      recommendedPrice: safeRec,
+      floorPrice: safeFloor,
+      commission: Math.max(0, newProdProGain),
+      proGain: Math.max(0, newProdProGain),
+      simpleGain: Math.max(0, newProdSimpleGain),
+      stockCount: safeStock,
+      status: safeStock > 0 ? "disponible" : "rupture",
+      iconType:
+        newProdCategory === "Maison"
+          ? "blender"
+          : newProdCategory === "Beauté & Bien-être"
+            ? "serum"
+            : newProdCategory === "Mode"
+              ? "bag"
+              : "watch",
+      iconBg: "bg-menthe-50 text-menthe-700 border-menthe/30",
+      photos: newProdPhotos,
+      profilePhoto: chosenProfile,
+      photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 3,
+      videoDuration: "15s",
+      videoFormat: "Format Statut WhatsApp",
+      videoUrl: newProdVideoUrl || undefined,
+      videoMimeType: newProdVideoMime || "video/mp4",
+      videoLabel: newProdVideoLabel.trim() || "Format Statut WhatsApp (15s)",
+      pitchText: newProdPitchText.trim() || defaultPitch,
+    };
+    onAddProduct(newProd);
+    setNewProdName("");
+    setNewProdDesc("");
+    setNewProdPhotos(["", "", ""]);
+    setNewProdVideoUrl("");
+    setNewProdVideoMime("video/mp4");
+    setNewProdVideoLabel("Format Statut WhatsApp (15s)");
+    setNewProdPitchText("");
+    setShowAddProduct(false);
+  };
+
+  // =========================================================
+  // HANDLERS VERSEMENTS VENDEURS (DYNAMIQUES)
+  // =========================================================
+  const handleMarkVendorPaid = (
+    vendorName: string,
+    vendorOrders: Order[],
+    amount: number
+  ) => {
+    if (amount <= 0 || vendorOrders.length === 0) return;
+    const todayIso = new Date().toISOString();
+    vendorOrders.forEach((o) => {
+      onUpdateOrder(o.id, { vendorPaid: true });
+    });
+    const memberInfo = team.find(
+      (m) => m.name.toLowerCase() === vendorName.toLowerCase()
+    );
+    const record: PayoutRecord = {
+      id: `PAY-${Date.now().toString().slice(-5)}`,
+      vendorName,
+      operator: "Wave",
+      phone: memberInfo?.phone || "+221",
+      amount,
+      date: todayIso,
+      note: `Versement manuel Wave/OM (${vendorOrders.length} commande(s) livrée(s))`,
+    };
+    setPayoutHistory((prev) => [record, ...prev]);
+    setPayoutFeedback(
+      `Versement de ${formatFCFA(amount)} marqué comme versé à ${vendorName} le ${formatDateSN(todayIso)}.`
+    );
+    setTimeout(() => setPayoutFeedback(null), 4000);
+  };
+
+  // Filtrage commandes Admin
+  const filterTabs = [
+    "Toutes",
+    "Nouvelle",
+    "Confirmée",
+    "En préparation",
+    "En route",
+    "Livrée",
+    "Annulée",
+  ];
+  const filteredOrders = periodOrders.filter((o) => {
+    if (filterStatus !== "Toutes" && normalizeStatus(o.deliveryStatus) !== filterStatus) {
+      return false;
+    }
+    if (searchQuery.trim() !== "") {
+      const q = searchQuery.toLowerCase();
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.toLowerCase().includes(q) ||
+        o.zone.toLowerCase().includes(q) ||
+        o.itemsSummary.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <>
+      {/* Navigation horizontale Desktop */}
+      <div className="hidden lg:flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#E5E7EB] shadow-2xs w-fit">
+        <button
+          type="button"
+          onClick={() => setAdminTab("commandes")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${adminTab === "commandes"
+            ? "bg-nuit text-white shadow-xs"
+            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
+            }`}
+        >
+          <ClipboardList className="w-4 h-4" />
+          <span>Commandes ({activeOrders.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminTab("catalogue")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "catalogue"
+            ? "bg-nuit text-white shadow-xs"
+            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
+            }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>Catalogue &amp; Stocks ({products.length})</span>
+        </button>
+        {canManagePayouts && (
+          <button
+            type="button"
+            onClick={() => setAdminTab("versements")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "versements"
+              ? "bg-nuit text-white shadow-xs"
+              : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
+              }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>Versements Vendeurs</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setAdminTab("equipe")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "equipe"
+            ? "bg-nuit text-white shadow-xs"
+            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
+            }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Équipe ({pendingUsersCount} en attente)</span>
+        </button>
+      </div>
+
+      {/* ========================================================= */}
+      {/* 1. ONGLET PILOTAGE DES COMMANDES & ANNULATIONS            */}
+      {/* ========================================================= */}
+      {effectiveTab === "commandes" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          {/* Tableau de bord Admin avec Calendrier & Périodes (sans totaux financiers si Admin Ops) */}
+          <PeriodAnalyticsCard
+            role={canViewFinances ? "admin" : "admin_ops"}
+            periodOrders={periodOrders}
+            selection={periodSelection}
+            onChangeSelection={onChangePeriod}
+          />
+
+          {/* Cartes KPI : les cartes financières globales sont totalement masquées pour Admin sans finances */}
+          <div
+            className={`grid grid-cols-1 gap-3 ${
+              canViewFinances ? "sm:grid-cols-3" : "sm:grid-cols-1"
+            }`}
+          >
+            <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs flex items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-medium text-nuit-500 block">
+                  Commandes en cours (période)
+                </span>
+                <div className="text-2xl font-extrabold font-display text-nuit mt-1">
+                  {activeOrders.length}
+                </div>
+                <span className="text-[11px] text-nuit-400">
+                  Sur {periodOrders.length} sur la période
+                </span>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-nuit text-menthe flex items-center justify-center shrink-0">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+            </div>
+
+            {canViewFinances && (
+              <>
+                <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-nuit-500 block">
+                      Cash livreurs à vérifier
+                    </span>
+                    <div className="text-xl sm:text-2xl font-extrabold font-display text-nuit mt-1">
+                      {formatFCFA(driverCashToVerify)}
+                    </div>
+                    <span className="text-[11px] text-nuit-400">
+                      Encaissé sur colis livrés
+                    </span>
+                  </div>
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                    <Banknote className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-nuit-500 block">
+                      Gains vendeurs « À payer »
+                    </span>
+                    <div className="text-xl sm:text-2xl font-extrabold font-display text-menthe-700 mt-1">
+                      {formatFCFA(totalVendorsPayable)}
+                    </div>
+                    <span className="text-[11px] text-nuit-400">
+                      Wave / OM manuel hors app
+                    </span>
+                  </div>
+                  <div className="w-10 h-10 rounded-xl bg-menthe-50 text-menthe-700 border border-menthe/30 flex items-center justify-center shrink-0">
+                    <Wallet className="w-5 h-5" />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Top 3 Meilleurs Vendeurs (toujours visible pour Super-Admin ; visible pour Admin uniquement si permission cochée) */}
+          {canViewTopSellers && (
+            <TopSellersCard
+              periodOrders={periodOrders}
+              periodSelection={periodSelection}
+              team={team}
+            />
+          )}
+
+          {/* Recherche */}
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-nuit-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="N° LK-2026..., client, +221, zone..."
+              className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E5E7EB] rounded-2xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:outline-none focus:ring-2 focus:ring-menthe shadow-2xs"
+            />
+          </div>
+
+          {/* Filtres par statut */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+            {filterTabs.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilterStatus(tab)}
+                className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors font-bold ${filterStatus === tab
+                  ? "bg-nuit text-white shadow-2xs"
+                  : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC] border border-[#E5E7EB]"
+                  }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          {/* Liste des commandes synchronisées */}
+          <div className="space-y-3.5">
+            {filteredOrders.length === 0 ? (
+              <div className="bg-white rounded-2xl p-8 text-center border border-[#E5E7EB] text-xs text-nuit-400">
+                Aucune commande dans ce filtre.
+              </div>
+            ) : (
+              filteredOrders.map((order) => {
+                const status = normalizeStatus(order.deliveryStatus);
+                const dateObj = new Date(order.date);
+                const hh = String(dateObj.getHours()).padStart(2, "0");
+                const mm = String(dateObj.getMinutes()).padStart(2, "0");
+                const formattedDate = `${formatDateSN(order.date)}, ${hh}:${mm}`;
+                const cleanPhone = order.customerPhone.replace(/\s+/g, "");
+                const isRegions =
+                  order.deliveryFee >= 2000 ||
+                  order.zone.toLowerCase().startsWith("région");
+                const isPrepaid =
+                  order.paymentMethod === "wave" ||
+                  order.paymentMethod === "orange_money";
+                const stepIdx = LIFECYCLE_STEPS.findIndex((s) => s.key === status);
+                const isCancelling = cancellingOrderId === order.id;
+
+                let nextLabel = "";
+                let NextIcon = ArrowRight;
+                let isFinal = false;
+                if (status === "Nouvelle") {
+                  nextLabel = "Confirmer la commande";
+                  NextIcon = ClipboardCheck;
+                } else if (status === "Confirmée") {
+                  nextLabel = "Passer en préparation";
+                  NextIcon = PackageCheck;
+                } else if (status === "En préparation") {
+                  nextLabel = "Passer En route";
+                  NextIcon = Navigation;
+                } else if (status === "En route") {
+                  nextLabel = "Marquer Livrée";
+                  NextIcon = CheckCircle2;
+                  isFinal = true;
+                }
+
+                return (
+                  <div
+                    key={order.id}
+                    className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3"
+                  >
+                    {/* Ligne 1 : Référence + Date + Statut */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-extrabold font-mono text-nuit">
+                          {order.id}
+                        </span>
+                        <span className="text-nuit-300">•</span>
+                        <span className="text-[11px] text-nuit-400 font-medium truncate">
+                          {formattedDate}
+                        </span>
+                      </div>
+
+                      {status === "Nouvelle" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-nuit text-menthe shrink-0">
+                          Nouvelle
+                        </span>
+                      )}
+                      {status === "Confirmée" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200 shrink-0">
+                          Confirmée
+                        </span>
+                      )}
+                      {status === "En préparation" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
+                          En préparation
+                        </span>
+                      )}
+                      {status === "En route" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                          En route
+                        </span>
+                      )}
+                      {status === "Livrée" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
+                          Livrée
+                        </span>
+                      )}
+                      {status === "Annulée" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-600 border border-red-200 shrink-0">
+                          Annulée
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Barre de progression cycle de vie */}
+                    {status !== "Annulée" && (
+                      <div className="grid grid-cols-5 gap-1">
+                        {LIFECYCLE_STEPS.map((step, idx) => {
+                          const isDone = idx <= stepIdx;
+                          const isCurrent = idx === stepIdx;
+                          return (
+                            <div key={step.key} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full ${isDone ? "bg-menthe" : "bg-[#E5E7EB]"
+                                  }`}
+                              />
+                              <span
+                                className={`block text-[9px] text-center truncate ${isCurrent
+                                  ? "font-extrabold text-nuit"
+                                  : isDone
+                                    ? "font-semibold text-menthe-700"
+                                    : "text-nuit-400"
+                                  }`}
+                              >
+                                {step.short}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Vendeur + Client + Bouton Appeler */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-nuit-400 block">
+                          Vendeur :{" "}
+                          <strong className="text-nuit">
+                            {order.vendorName || "Moussa Diop"}
+                          </strong>
+                        </span>
+                        <div className="text-sm font-extrabold text-nuit mt-0.5 truncate">
+                          {order.customerName}
+                        </div>
+                        <div className="text-xs font-semibold text-nuit-500">
+                          {order.customerPhone}
+                        </div>
+                      </div>
+
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FAFC] hover:bg-nuit hover:text-white text-nuit border border-[#E5E7EB] text-xs font-bold shrink-0 transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Appeler</span>
+                      </a>
+                    </div>
+
+                    {/* Zone + Quartier + Assignation Livreur */}
+                    <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold ${isRegions
+                            ? "bg-nuit text-white"
+                            : "bg-menthe-50 text-menthe-700 border border-menthe/30"
+                            }`}
+                        >
+                          {isRegions
+                            ? "Régions — 2 000 FCFA"
+                            : "Dakar — Gratuit (0 FCFA)"}
+                        </span>
+
+                        <span className="text-[10px] font-bold text-nuit-500">
+                          {order.paymentMethod === "wave"
+                            ? "Wave (vérifié hors app)"
+                            : order.paymentMethod === "orange_money"
+                              ? "Orange Money (vérifié hors app)"
+                              : "Cash à la livraison"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-1.5 text-nuit font-semibold">
+                        <MapPin className="w-3.5 h-3.5 text-menthe-700 shrink-0 mt-0.5" />
+                        <span>
+                          {order.zone}
+                          {order.landmark ? ` — ${order.landmark}` : ""}
+                        </span>
+                      </div>
+
+                      {/* Assignation livreur */}
+                      <div className="pt-1 flex items-center gap-2">
+                        <Truck className="w-3.5 h-3.5 text-nuit-400 shrink-0" />
+                        <select
+                          value={order.assignedDriver || DRIVERS_LIST[0]}
+                          onChange={(e) =>
+                            onUpdateOrder(order.id, {
+                              assignedDriver: e.target.value,
+                            })
+                          }
+                          className="flex-1 py-1.5 px-2.5 bg-white border border-[#E5E7EB] rounded-lg text-[11px] font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                        >
+                          {DRIVERS_LIST.map((drv) => (
+                            <option key={drv} value={drv}>
+                              Livreur : {drv}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Produits + Total Client + Commission Vendeur */}
+                    <div className="p-3 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-nuit truncate">
+                          {order.itemsSummary}
+                        </div>
+                        <div className="text-[11px] text-nuit-500 mt-0.5">
+                          Total client :{" "}
+                          <strong className="text-nuit">
+                            {formatFCFA(order.totalAmount)}
+                          </strong>
+                        </div>
+                      </div>
+                      {canViewFinances ? (
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-bold uppercase text-nuit-400 block">
+                            Commission vendeur
+                          </span>
+                          <span
+                            className={`text-sm font-extrabold font-display ${status === "Annulée"
+                              ? "line-through text-nuit-400"
+                              : "text-menthe-700"
+                              }`}
+                          >
+                            {formatFCFA(order.commissionTotal)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-bold uppercase text-nuit-400 block">
+                            Prix unitaire
+                          </span>
+                          <span className="text-sm font-extrabold font-display text-nuit">
+                            {formatFCFA(
+                              order.articles[0]?.unitPrice || order.totalAmount
+                            )}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Motif + note si annulée */}
+                    {status === "Annulée" && (
+                      <div className="p-3 rounded-xl bg-red-50/80 border border-red-200 text-xs text-red-800 space-y-1">
+                        <div className="flex items-center gap-1.5 font-extrabold">
+                          <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                          <span>
+                            Motif : {order.cancellationReason || "Annulée"}
+                          </span>
+                        </div>
+                        {order.cancellationDetails && (
+                          <p className="text-[11px] text-red-700 leading-relaxed">
+                            Note de précision : {order.cancellationDetails}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Formulaire d'annulation Admin */}
+                    {isCancelling && (
+                      <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-red-200 space-y-3 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-nuit">
+                            Annuler {order.id} (Admin)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCancellingOrderId(null)}
+                            className="text-[11px] font-bold text-nuit-400 hover:text-nuit"
+                          >
+                            Fermer
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-nuit block">
+                            Motif d&apos;annulation <span className="text-red-500">*</span>
+                          </label>
+                          {CANCELLATION_REASONS.map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => {
+                                setCancelReason(reason);
+                                setCancelError(null);
+                              }}
+                              className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-semibold ${cancelReason === reason
+                                ? "border-red-500 bg-red-50 text-red-700 font-bold"
+                                : "border-[#E5E7EB] bg-white text-nuit"
+                                }`}
+                            >
+                              {reason}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] font-bold text-nuit block mb-1">
+                            Notes de précision <span className="text-red-500">*</span>
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={cancelNotes}
+                            onChange={(e) => {
+                              setCancelNotes(e.target.value);
+                              setCancelError(null);
+                            }}
+                            placeholder="Détaillez la raison de l'annulation..."
+                            className="w-full p-2.5 bg-white border border-[#E5E7EB] rounded-xl text-xs text-nuit focus:outline-none focus:ring-2 focus:ring-red-400"
+                          />
+                        </div>
+
+                        {cancelError && (
+                          <p className="text-[11px] font-bold text-red-600">
+                            {cancelError}
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmCancel(order.id)}
+                          className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs"
+                        >
+                          Confirmer l&apos;annulation
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Boutons d'action selon le statut */}
+                    {status !== "Livrée" && status !== "Annulée" && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleAdvanceStatus(order)}
+                          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-[0.99] ${isFinal
+                            ? "bg-menthe hover:bg-menthe-600 text-nuit"
+                            : "bg-nuit hover:bg-nuit-800 text-white"
+                            }`}
+                        >
+                          <NextIcon
+                            className={`w-4 h-4 shrink-0 ${isFinal ? "text-nuit stroke-[2.5]" : "text-menthe"
+                              }`}
+                          />
+                          <span>{nextLabel}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCancellingOrderId(isCancelling ? null : order.id);
+                            setCancelReason("");
+                            setCancelNotes("");
+                            setCancelError(null);
+                          }}
+                          className="py-2.5 px-3 rounded-xl text-xs font-bold border border-red-200 bg-white hover:bg-red-50 text-red-600 flex items-center gap-1 shrink-0"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Annuler</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Validation de réception du cash livreur sur commande Livrée (uniquement si accès finances) */}
+                    {status === "Livrée" && canViewFinances && (
+                      <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2 flex-wrap text-xs">
+                        {isPrepaid ? (
+                          <span className="inline-flex items-center gap-1.5 text-sky-700 font-bold">
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Payé Wave / OM (vérifié hors plateforme)</span>
+                          </span>
+                        ) : order.adminCashVerified ? (
+                          <span className="inline-flex items-center gap-1.5 text-menthe-700 font-bold">
+                            <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                            <span>
+                              Cash livreur reçu &amp; validé ({formatFCFA(order.totalAmount)})
+                            </span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateOrder(order.id, { adminCashVerified: true })
+                            }
+                            className="w-full py-2.5 px-3 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.99]"
+                          >
+                            <Banknote className="w-4 h-4 stroke-[2.5]" />
+                            <span>
+                              Valider réception cash livreur ({formatFCFA(order.totalAmount)})
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 2. ONGLET CATALOGUE & STOCKS (SYNCHRONISÉ VENDEUR)        */}
+      {/* ========================================================= */}
+      {effectiveTab === "catalogue" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold font-display text-nuit">
+                Catalogue &amp; Stocks Dakar
+              </h2>
+              <p className="text-xs text-nuit-400">
+                Toute modification de prix ou stock se synchronise en direct côté Vendeur.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddProduct(!showAddProduct)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>Ajouter</span>
+            </button>
+          </div>
+
+          {/* Formulaire d'ajout produit */}
+          {showAddProduct && (
+            <form
+              onSubmit={handleCreateProduct}
+              className="bg-white rounded-2xl p-4 sm:p-5 border border-menthe/40 shadow-xs space-y-3 text-xs"
+            >
+              <h3 className="font-extrabold text-sm text-nuit">
+                Nouveau produit catalogue
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Nom du produit *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newProdName}
+                    onChange={(e) => setNewProdName(e.target.value)}
+                    placeholder="Ex: Baffle Bluetooth Étanchéité IPX7"
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-semibold text-nuit"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-nuit block mb-1">Catégorie</label>
+                  <select
+                    value={newProdCategory}
+                    onChange={(e) =>
+                      setNewProdCategory(e.target.value as Product["category"])
+                    }
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                  >
+                    <option value="Électronique">Électronique</option>
+                    <option value="Maison">Maison</option>
+                    <option value="Beauté & Bien-être">Beauté &amp; Bien-être</option>
+                    <option value="Mode">Mode</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-nuit block mb-1">Description</label>
+                <input
+                  type="text"
+                  value={newProdDesc}
+                  onChange={(e) => setNewProdDesc(e.target.value)}
+                  placeholder="Caractéristiques principales..."
+                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs text-nuit"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Prix conseillé
+                  </label>
+                  <input
+                    type="number"
+                    value={newProdRecommended}
+                    onChange={(e) =>
+                      setNewProdRecommended(parseInt(e.target.value, 10) || 0)
+                    }
+                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Prix plancher
+                  </label>
+                  <input
+                    type="number"
+                    value={newProdFloor}
+                    onChange={(e) =>
+                      setNewProdFloor(parseInt(e.target.value, 10) || 0)
+                    }
+                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-nuit block mb-1">Stock</label>
+                  <input
+                    type="number"
+                    value={newProdStock}
+                    onChange={(e) =>
+                      setNewProdStock(parseInt(e.target.value, 10) || 0)
+                    }
+                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Gain Vendeur Pro (FCFA)
+                  </label>
+                  <input
+                    type="number"
+                    value={newProdProGain}
+                    onChange={(e) =>
+                      setNewProdProGain(parseInt(e.target.value, 10) || 0)
+                    }
+                    className="w-full p-2 bg-menthe-50/40 border border-menthe/40 rounded-xl text-xs font-bold text-nuit"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Gain Vendeur Simple (FCFA)
+                  </label>
+                  <input
+                    type="number"
+                    value={newProdSimpleGain}
+                    onChange={(e) =>
+                      setNewProdSimpleGain(parseInt(e.target.value, 10) || 0)
+                    }
+                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                  />
+                </div>
+              </div>
+
+              {/* Section Médias Marketing (synchronisée avec le Kit Marketing Vendeur) */}
+              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-xs text-nuit flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-menthe-700" />
+                    <span>Médias Marketing (Kit Vendeur WhatsApp)</span>
+                  </span>
+                  <span className="text-[10px] font-bold text-menthe-700">
+                    3 Photos HD + 1 Vidéo 15s
+                  </span>
+                </div>
+
+                {/* 3 Photos HD */}
+                <div>
+                  <label className="text-[11px] font-bold text-nuit block mb-1.5">
+                    3 Photos HD (visuels produit / statut WhatsApp)
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[0, 1, 2].map((idx) => (
+                      <div key={idx} className="relative">
+                        {newProdPhotos[idx] ? (
+                          <div className="aspect-square rounded-xl overflow-hidden border border-menthe bg-white relative">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={newProdPhotos[idx]}
+                              alt={`Photo HD ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewProdPhotos((prev) => {
+                                  const next = [...prev];
+                                  next[idx] = "";
+                                  return next;
+                                })
+                              }
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-nuit/80 text-white flex items-center justify-center"
+                              aria-label={`Supprimer Photo ${idx + 1}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="aspect-square rounded-xl border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex flex-col items-center justify-center gap-1 text-center p-2 transition-colors">
+                            <Upload className="w-4 h-4 text-nuit-400" />
+                            <span className="text-[10px] font-bold text-nuit">
+                              Photo HD {idx + 1}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handlePhotoFileChange(idx, e.target.files?.[0], "new")
+                              }
+                            />
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 1 Vidéo Démo (15s) */}
+                <div>
+                  <label className="text-[11px] font-bold text-nuit block mb-1">
+                    1 Vidéo Démo (15s — Statut WhatsApp / pub)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 px-3 py-2 rounded-xl border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2 transition-colors">
+                      <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-nuit">
+                        <Film className="w-4 h-4 text-menthe-700 shrink-0" />
+                        <span className="truncate">
+                          {newProdVideoUrl
+                            ? `✓ ${newProdVideoLabel}`
+                            : "Importer une vidéo démo (15s)"}
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-bold text-menthe-700 shrink-0">
+                        Parcourir
+                      </span>
+                      <input
+                        type="file"
+                        accept="video/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleVideoFileChange(e.target.files?.[0], "new")
+                        }
+                      />
+                    </label>
+                    {newProdVideoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewProdVideoUrl("");
+                          setNewProdVideoLabel("Format Statut WhatsApp (15s)");
+                        }}
+                        className="p-2 rounded-xl border border-[#E5E7EB] bg-white text-nuit-500 hover:text-red-600"
+                        aria-label="Retirer la vidéo"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Texte d'accroche / statut WhatsApp */}
+                <div>
+                  <label className="text-[11px] font-bold text-nuit block mb-1">
+                    Texte d&apos;accroche / Statut WhatsApp prêt à copier-coller
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={newProdPitchText}
+                    onChange={(e) => setNewProdPitchText(e.target.value)}
+                    placeholder="🔥 Disponible à Dakar ! Livraison gratuite partout à Dakar, paiement à la réception..."
+                    className="w-full p-2.5 bg-white border border-[#E5E7EB] rounded-xl text-xs text-nuit placeholder:text-nuit-400 focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAddProduct(false)}
+                  className="px-3.5 py-2 rounded-xl border border-[#E5E7EB] text-nuit font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-nuit text-white font-bold"
+                >
+                  Enregistrer le produit
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Liste des produits */}
+          <div className="space-y-3">
+            {products.map((prod) => {
+              const isEditing = editingProdId === prod.id;
+              return (
+                <div
+                  key={prod.id}
+                  className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      {/* Un seul cadre photo de profil produit (Photo HD 1 en priorité, sinon aléatoire parmi 2/3) */}
+                      {(() => {
+                        const profileSrc =
+                          prod.profilePhoto ||
+                          prod.photos?.[0] ||
+                          prod.photos?.[1] ||
+                          prod.photos?.[2];
+                        return profileSrc ? (
+                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F8FAFC]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={profileSrc}
+                              alt={prod.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] text-nuit-400 flex items-center justify-center shrink-0">
+                            <ImageIcon className="w-6 h-6 text-menthe-700" />
+                          </div>
+                        );
+                      })()}
+
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase text-nuit-400">
+                          {prod.category}
+                        </span>
+                        <h3 className="text-sm font-extrabold text-nuit leading-tight">
+                          {prod.name}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {prod.isActive === false && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F1F5F9] text-nuit-500 border border-[#CBD5E1]">
+                          Masqué
+                        </span>
+                      )}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${prod.stockCount > 0
+                          ? "bg-menthe-50 text-menthe-700 border border-menthe/30"
+                          : "bg-red-50 text-red-600 border border-red-200"
+                          }`}
+                      >
+                        {prod.stockCount > 0
+                          ? `Stock : ${prod.stockCount}`
+                          : "Rupture"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isEditing ? (
+                    <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3 text-xs">
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Prix conseillé
+                          </label>
+                          <input
+                            type="number"
+                            value={editRecommended}
+                            onChange={(e) =>
+                              setEditRecommended(parseInt(e.target.value, 10) || 0)
+                            }
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg font-bold text-nuit"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Prix plancher
+                          </label>
+                          <input
+                            type="number"
+                            value={editFloor}
+                            onChange={(e) =>
+                              setEditFloor(parseInt(e.target.value, 10) || 0)
+                            }
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg font-bold text-nuit"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Stock
+                          </label>
+                          <input
+                            type="number"
+                            value={editStock}
+                            onChange={(e) =>
+                              setEditStock(parseInt(e.target.value, 10) || 0)
+                            }
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg font-bold text-nuit"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-menthe-700 block mb-1">
+                            Gain Vendeur Pro (FCFA)
+                          </label>
+                          <input
+                            type="number"
+                            value={editProGain}
+                            onChange={(e) =>
+                              setEditProGain(parseInt(e.target.value, 10) || 0)
+                            }
+                            className="w-full p-2 bg-white border border-menthe/40 rounded-lg font-bold text-nuit"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Gain Vendeur Simple (FCFA)
+                          </label>
+                          <input
+                            type="number"
+                            value={editSimpleGain}
+                            onChange={(e) =>
+                              setEditSimpleGain(parseInt(e.target.value, 10) || 0)
+                            }
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg font-bold text-nuit"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Édition Médias Marketing (3 Photos HD + 1 Vidéo 15s + Texte WhatsApp) */}
+                      <div className="pt-2 border-t border-[#E5E7EB] space-y-2.5">
+                        <span className="text-[11px] font-extrabold text-nuit flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-menthe-700" />
+                          <span>Médias Marketing (3 Photos HD, Vidéo 15s &amp; Texte)</span>
+                        </span>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          {[0, 1, 2].map((idx) => (
+                            <div key={idx} className="relative">
+                              {editPhotos[idx] ? (
+                                <div className="aspect-square rounded-lg overflow-hidden border border-menthe bg-white relative">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={editPhotos[idx]}
+                                    alt={`Photo HD ${idx + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditPhotos((prev) => {
+                                        const next = [...prev];
+                                        next[idx] = "";
+                                        return next;
+                                      })
+                                    }
+                                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-nuit/80 text-white flex items-center justify-center"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <label className="aspect-square rounded-lg border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex flex-col items-center justify-center gap-0.5 text-center p-1.5">
+                                  <Upload className="w-3.5 h-3.5 text-nuit-400" />
+                                  <span className="text-[9px] font-bold text-nuit">
+                                    Photo HD {idx + 1}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      handlePhotoFileChange(
+                                        idx,
+                                        e.target.files?.[0],
+                                        "edit"
+                                      )
+                                    }
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        <label className="w-full px-3 py-2 rounded-lg border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-nuit">
+                            <Film className="w-3.5 h-3.5 text-menthe-700 shrink-0" />
+                            <span className="truncate">
+                              {editVideoUrl
+                                ? `✓ ${editVideoLabel}`
+                                : "Changer la vidéo démo (15s)"}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-bold text-menthe-700 shrink-0">
+                            Vidéo 15s
+                          </span>
+                          <input
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleVideoFileChange(e.target.files?.[0], "edit")
+                            }
+                          />
+                        </label>
+
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Texte d&apos;accroche / Statut WhatsApp
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={editPitchText}
+                            onChange={(e) => setEditPitchText(e.target.value)}
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg text-xs text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProdId(null)}
+                          className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white font-bold text-nuit"
+                        >
+                          Annuler
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveEditProduct(prod.id)}
+                          className="px-3.5 py-1.5 rounded-lg bg-menthe text-nuit font-extrabold"
+                        >
+                          Enregistrer
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="bg-[#F8FAFC] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center">
+                        <div>
+                          <span className="text-[10px] text-nuit-400 block">
+                            Prix conseillé
+                          </span>
+                          <span className="text-xs sm:text-sm font-extrabold text-nuit font-display">
+                            {formatFCFA(prod.recommendedPrice)}
+                          </span>
+                        </div>
+                        <div className="border-x border-[#E2E8F0]">
+                          <span className="text-[10px] text-nuit-400 block">
+                            Gain Pro / Simple
+                          </span>
+                          <span className="text-xs sm:text-sm font-extrabold text-menthe-700 font-display block">
+                            +{formatFCFA(prod.proGain ?? prod.commission)}
+                          </span>
+                          <span className="text-[10px] text-nuit-500 font-semibold block">
+                            Simple : +{formatFCFA(prod.simpleGain ?? Math.max(500, prod.commission - 1000))}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-nuit-400 block">
+                            Prix plancher
+                          </span>
+                          <span className="text-xs sm:text-sm font-extrabold text-nuit font-display">
+                            {formatFCFA(prod.floorPrice)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap text-[10px] font-semibold text-nuit-500">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E5E7EB]">
+                          <ImageIcon className="w-3 h-3 text-menthe-700" />
+                          {(prod.photos?.filter(Boolean).length || prod.photosCount || 3)} Photos HD
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E5E7EB]">
+                          <Film className="w-3 h-3 text-nuit" />
+                          Vidéo {prod.videoDuration || "15s"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          Texte WhatsApp prêt ✓
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => adjustStock(prod, -1)}
+                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-white text-nuit flex items-center justify-center"
+                            aria-label="Diminuer le stock"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="text-xs font-extrabold text-nuit min-w-[60px] text-center">
+                            {prod.stockCount} en stock
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustStock(prod, 1)}
+                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-white text-nuit flex items-center justify-center"
+                            aria-label="Augmenter le stock"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEditProduct(prod)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-nuit"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Modifier</span>
+                          </button>
+
+                          {prod.isActive === false ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateProduct(prod.id, { isActive: true })
+                              }
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-menthe-50 border border-menthe/40 text-xs font-bold text-menthe-700 hover:bg-menthe/20"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Réactiver</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteProdId(null);
+                                setConfirmHideProdId(
+                                  confirmHideProdId === prod.id ? null : prod.id
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 bg-white hover:bg-amber-50 text-xs font-bold text-amber-700"
+                            >
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>Masquer</span>
+                            </button>
+                          )}
+
+                          {onDeleteProduct && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmHideProdId(null);
+                                setConfirmDeleteProdId(
+                                  confirmDeleteProdId === prod.id ? null : prod.id
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-xs font-bold text-red-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Supprimer</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {confirmDeleteProdId === prod.id && onDeleteProduct && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <span className="text-red-800 font-semibold">
+                            Supprimer définitivement « {prod.name} » du catalogue ? L&apos;historique des anciennes commandes reste intact.
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteProdId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteProduct(prod.id);
+                                setConfirmDeleteProdId(null);
+                              }}
+                              className="px-3 py-1 rounded-lg bg-red-600 text-white font-extrabold"
+                            >
+                              Supprimer
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {confirmHideProdId === prod.id && (
+                        <div className="p-3 rounded-xl bg-red-50/70 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <span className="text-red-800 font-semibold">
+                            Désactiver et masquer ce produit du catalogue vendeur ? L&apos;historique des commandes est conservé.
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmHideProdId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateProduct(prod.id, { isActive: false });
+                                setConfirmHideProdId(null);
+                              }}
+                              className="px-3 py-1 rounded-lg bg-red-600 text-white font-extrabold"
+                            >
+                              Confirmer
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 3. ONGLET VERSEMENTS VENDEURS (WAVE / OM MANUEL)          */}
+      {/* ========================================================= */}
+      {effectiveTab === "versements" && canManagePayouts && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          <div>
+            <h2 className="text-lg font-extrabold font-display text-nuit">
+              Versements Vendeurs (Wave / Orange Money)
+            </h2>
+            <p className="text-xs text-nuit-400">
+              Virements effectués manuellement hors plateforme par Lukao puis marqués comme versés.
+            </p>
+          </div>
+
+          {payoutFeedback && (
+            <div className="p-3.5 rounded-2xl bg-menthe-50 border border-menthe/40 text-nuit text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-menthe-700 shrink-0" />
+              <span>{payoutFeedback}</span>
+            </div>
+          )}
+
+          {/* Carte sombre synthèse */}
+          <div className="bg-nuit text-white rounded-3xl p-5 shadow-md">
+            <span className="text-xs text-nuit-300 block">
+              Total gains vendeurs « À payer »
+            </span>
+            <div className="text-3xl font-extrabold font-display text-menthe mt-1">
+              {formatFCFA(totalVendorsPayable)}
+            </div>
+            <div className="mt-4 pt-4 border-t border-white/15 flex items-center justify-between text-xs">
+              <span className="text-nuit-300">Déjà versé (historique)</span>
+              <span className="font-extrabold font-display text-white text-sm">
+                {formatFCFA(totalAlreadyPaid)}
+              </span>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 flex items-start gap-2.5 text-xs text-nuit">
+            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              Effectuez le transfert manuellement depuis le compte Wave / Orange Money de Lukao, puis cliquez sur <strong>« Marquer comme versé »</strong> pour horodater le règlement en <strong>jour/mois/année</strong>.
+            </p>
+          </div>
+
+          {/* Liste dynamique des vendeurs à payer */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-extrabold font-display text-nuit">
+              Gains « À payer » par vendeur
+            </h3>
+
+            {vendorPayableList.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 border border-[#E5E7EB] text-center text-xs text-nuit-400">
+                Aucun gain vendeur à payer pour le moment (0 FCFA).
+              </div>
+            ) : (
+              vendorPayableList.map((vp) => {
+                const memberInfo = team.find(
+                  (m) => m.name.toLowerCase() === vp.vendorName.toLowerCase()
+                );
+                return (
+                  <div
+                    key={vp.vendorName}
+                    className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-extrabold text-sm text-nuit">
+                          {vp.vendorName}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-xs">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 font-bold text-[10px]">
+                            Wave / Orange Money
+                          </span>
+                          {memberInfo?.phone && (
+                            <span className="font-semibold text-nuit-500">
+                              {memberInfo.phone}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] font-bold uppercase text-nuit-400 block">
+                          À payer
+                        </span>
+                        <span className="text-base font-extrabold font-display text-menthe-700">
+                          {formatFCFA(vp.amount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleMarkVendorPaid(vp.vendorName, vp.orders, vp.amount)
+                      }
+                      className="w-full py-2.5 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs shadow-2xs transition-all active:scale-[0.99]"
+                    >
+                      Marquer comme versé ({formatFCFA(vp.amount)})
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Historique des versements effectués */}
+          <div className="space-y-2.5 pt-2">
+            <h3 className="text-sm font-extrabold font-display text-nuit">
+              Historique des versements effectués
+            </h3>
+            {payoutHistory.length === 0 ? (
+              <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] text-center text-xs text-nuit-400">
+                Aucun versement enregistré pour le moment.
+              </div>
+            ) : null}
+            {payoutHistory.map((p) => (
+              <div
+                key={p.id}
+                className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-extrabold text-xs text-nuit">
+                      {p.vendorName}
+                    </span>
+                    <span className="text-[11px] text-nuit-400">
+                      • {formatDateSN(p.date)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-nuit-500 mt-0.5 truncate">
+                    {p.operator} ({p.phone}) • {p.note}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-extrabold text-sm font-display text-nuit">
+                    {formatFCFA(p.amount)}
+                  </div>
+                  <span className="inline-block text-[10px] font-bold text-menthe-700 bg-menthe-50 px-2 py-0.5 rounded-full border border-menthe/30 mt-0.5">
+                    Versé
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 4. ONGLET ÉQUIPE (CRÉATION, PERMISSIONS & SUSPENSION)     */}
+      {/* ========================================================= */}
+      {effectiveTab === "equipe" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold font-display text-nuit">
+                Équipe, Permissions &amp; Validation
+              </h2>
+              <p className="text-xs text-nuit-400">
+                Ajoutez des membres, gérez les permissions Admin et suspendez temporairement sans supprimer l&apos;historique.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddMember((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0 active:scale-95 transition-transform"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>Ajouter un membre</span>
+            </button>
+          </div>
+
+          {/* Formulaire « + Ajouter un membre » avec permissions granulaires pour Admin */}
+          {showAddMember && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newMemberName.trim() || !newMemberPhone.trim()) return;
+                const newMember: TeamMember = {
+                  id: `usr-${Date.now()}`,
+                  name: newMemberName.trim(),
+                  phone: newMemberPhone.trim(),
+                  email: newMemberEmail.trim() || undefined,
+                  role: newMemberRole,
+                  city: "Dakar",
+                  joinedDate: new Date().toISOString(),
+                  status: "actif",
+                  permissions:
+                    newMemberRole === "Admin"
+                      ? { ...newMemberPerms }
+                      : newMemberRole === "Super-Admin"
+                      ? {
+                          manageOrders: true,
+                          manageCatalog: true,
+                          viewFinancesAndCash: true,
+                          manageVendorPayouts: true,
+                          viewTopSellers: true,
+                        }
+                      : undefined,
+                };
+                if (onAddTeamMember) {
+                  const { id: _unused, ...memberPayload } = newMember;
+                  onAddTeamMember(memberPayload);
+                } else {
+                  onUpdateTeam((prev) => [newMember, ...prev]);
+                }
+                setNewMemberName("");
+                setNewMemberPhone("+221 ");
+                setNewMemberEmail("");
+                setNewMemberRole("Vendeur");
+                setShowAddMember(false);
+              }}
+              className="bg-white rounded-2xl p-4 sm:p-5 border border-menthe/50 shadow-xs space-y-3.5 text-xs animate-in fade-in duration-150"
+            >
+              <h3 className="text-sm font-extrabold font-display text-nuit">
+                Nouveau membre de l&apos;équipe Lukao
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Nom complet <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newMemberName}
+                    onChange={(e) => setNewMemberName(e.target.value)}
+                    placeholder="Ex: Mariama Ndiaye"
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Téléphone (+221) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={newMemberPhone}
+                    onChange={(e) => setNewMemberPhone(e.target.value)}
+                    placeholder="+221 77 123 45 67"
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    E-mail (optionnel)
+                  </label>
+                  <input
+                    type="email"
+                    value={newMemberEmail}
+                    onChange={(e) => setNewMemberEmail(e.target.value)}
+                    placeholder="prenom@lukao.sn"
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-nuit block mb-1">
+                    Rôle <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={newMemberRole}
+                    onChange={(e) =>
+                      setNewMemberRole(e.target.value as TeamMember["role"])
+                    }
+                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  >
+                    <option value="Vendeur">Vendeur</option>
+                    <option value="Livreur">Livreur</option>
+                    <option value="Admin">Admin (permissions granulaires)</option>
+                    <option value="Super-Admin">Super-Admin (accès complet)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Cases à cocher de permissions granulaires lorsque le rôle Admin est sélectionné */}
+              {newMemberRole === "Admin" && (
+                <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-2.5">
+                  <span className="font-extrabold text-xs text-nuit block">
+                    Permissions de cet Admin :
+                  </span>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newMemberPerms.manageOrders}
+                      onChange={(e) =>
+                        setNewMemberPerms((p) => ({
+                          ...p,
+                          manageOrders: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                    />
+                    <span className="text-nuit font-semibold leading-snug">
+                      Gérer les commandes{" "}
+                      <span className="text-nuit-400 font-normal">
+                        (avancer les statuts et annuler avec motif + note)
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newMemberPerms.manageCatalog}
+                      onChange={(e) =>
+                        setNewMemberPerms((p) => ({
+                          ...p,
+                          manageCatalog: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                    />
+                    <span className="text-nuit font-semibold leading-snug">
+                      Gérer le catalogue &amp; les stocks{" "}
+                      <span className="text-nuit-400 font-normal">
+                        (produits et médias marketing)
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newMemberPerms.viewFinancesAndCash}
+                      onChange={(e) =>
+                        setNewMemberPerms((p) => ({
+                          ...p,
+                          viewFinancesAndCash: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                    />
+                    <span className="text-nuit font-semibold leading-snug">
+                      Voir les finances &amp; valider le cash livreur
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newMemberPerms.manageVendorPayouts}
+                      onChange={(e) =>
+                        setNewMemberPerms((p) => ({
+                          ...p,
+                          manageVendorPayouts: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                    />
+                    <span className="text-nuit font-semibold leading-snug">
+                      Gérer les versements vendeurs (Wave / Orange Money)
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newMemberPerms.viewTopSellers}
+                      onChange={(e) =>
+                        setNewMemberPerms((p) => ({
+                          ...p,
+                          viewTopSellers: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                    />
+                    <span className="text-nuit font-semibold leading-snug">
+                      Voir le Top 3 meilleurs vendeurs (avec montants en FCFA)
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAddMember(false)}
+                  className="px-3.5 py-2 rounded-xl border border-[#E5E7EB] text-nuit font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-nuit hover:bg-nuit-800 text-white font-bold"
+                >
+                  Créer le membre
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Liste des membres avec permissions & suspension temporaire sans perte d'historique */}
+          <div className="space-y-3">
+            {team.map((member) => (
+              <div
+                key={member.id}
+                className={`bg-white rounded-2xl p-4 border shadow-2xs space-y-3 transition-colors ${
+                  member.status === "suspendu"
+                    ? "border-red-200 bg-red-50/20"
+                    : "border-[#E5E7EB]"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-sm text-nuit">
+                        {member.name}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          member.role === "Admin" || member.role === "Super-Admin"
+                            ? "bg-nuit text-menthe"
+                            : "bg-[#F1F5F9] text-nuit-600"
+                        }`}
+                      >
+                        {member.role}
+                      </span>
+
+                      {member.role === "Vendeur" && (
+                        <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-0.5 text-[10px] font-extrabold">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onUpdateTeamMember) {
+                                onUpdateTeamMember(member.id, { vendorTier: "simple" });
+                              } else {
+                                onUpdateTeam((prev) =>
+                                  prev.map((m) =>
+                                    m.id === member.id
+                                      ? { ...m, vendorTier: "simple" }
+                                      : m
+                                  )
+                                );
+                              }
+                            }}
+                            className={`px-2 py-0.5 rounded-md transition-colors ${
+                              (member.vendorTier || "simple") === "simple"
+                                ? "bg-white text-nuit shadow-2xs"
+                                : "text-nuit-400 hover:text-nuit"
+                            }`}
+                          >
+                            Simple
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onUpdateTeamMember) {
+                                onUpdateTeamMember(member.id, { vendorTier: "pro" });
+                              } else {
+                                onUpdateTeam((prev) =>
+                                  prev.map((m) =>
+                                    m.id === member.id
+                                      ? { ...m, vendorTier: "pro" }
+                                      : m
+                                  )
+                                );
+                              }
+                            }}
+                            className={`px-2 py-0.5 rounded-md transition-colors ${
+                              member.vendorTier === "pro"
+                                ? "bg-nuit text-menthe shadow-2xs"
+                                : "text-nuit-400 hover:text-nuit"
+                            }`}
+                          >
+                            Pro
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-xs text-nuit-500 mt-1">
+                      {member.phone}
+                      {member.email ? ` • ${member.email}` : ""} • {member.city}
+                    </p>
+                    <p className="text-[10px] text-nuit-400 mt-0.5">
+                      Inscrit le {formatDateSN(member.joinedDate)}
+                    </p>
+                  </div>
+
+                  {member.status === "actif" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Actif
+                    </span>
+                  )}
+                  {member.status === "en_attente" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                      <Clock className="w-3 h-3" />
+                      En attente
+                    </span>
+                  )}
+                  {member.status === "suspendu" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white shrink-0">
+                      <XCircle className="w-3 h-3" />
+                      Suspendu
+                    </span>
+                  )}
+                  {member.status === "refuse" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-nuit text-white shrink-0">
+                      <Ban className="w-3 h-3" />
+                      Refusé
+                    </span>
+                  )}
+                </div>
+
+                {/* Badges de permissions + édition inline par le Super-Admin pour les membres Admin */}
+                {member.role === "Admin" && member.permissions && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                      {member.permissions.manageOrders && (
+                        <span className="px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          ✓ Commandes
+                        </span>
+                      )}
+                      {member.permissions.manageCatalog && (
+                        <span className="px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          ✓ Catalogue &amp; Stocks
+                        </span>
+                      )}
+                      {member.permissions.viewFinancesAndCash ? (
+                        <span className="px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          ✓ Finances &amp; Cash
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-nuit-400">
+                          ✗ Finances masquées
+                        </span>
+                      )}
+                      {member.permissions.manageVendorPayouts ? (
+                        <span className="px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          ✓ Versements Wave/OM
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-nuit-400">
+                          ✗ Versements masqués
+                        </span>
+                      )}
+                      {member.permissions.viewTopSellers ? (
+                        <span className="px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                          ✓ Top 3 Vendeurs (FCFA)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-nuit-400">
+                          ✗ Top 3 masqué
+                        </span>
+                      )}
+
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingPermsMemberId(
+                              editingPermsMemberId === member.id ? null : member.id
+                            )
+                          }
+                          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#E5E7EB] text-nuit hover:border-menthe"
+                        >
+                          <Pencil className="w-2.5 h-2.5" />
+                          <span>
+                            {editingPermsMemberId === member.id
+                              ? "Fermer"
+                              : "Permissions"}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isSuperAdmin && editingPermsMemberId === member.id && (
+                      <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-2 text-xs">
+                        {(
+                          [
+                            {
+                              key: "manageOrders",
+                              label: "Gérer les commandes",
+                            },
+                            {
+                              key: "manageCatalog",
+                              label: "Gérer le catalogue & les stocks",
+                            },
+                            {
+                              key: "viewFinancesAndCash",
+                              label: "Voir les finances & valider le cash livreur",
+                            },
+                            {
+                              key: "manageVendorPayouts",
+                              label: "Gérer les versements vendeurs (Wave / Orange Money)",
+                            },
+                            {
+                              key: "viewTopSellers",
+                              label: "Voir le Top 3 meilleurs vendeurs (avec montants en FCFA)",
+                            },
+                          ] as { key: keyof AdminPermissions; label: string }[]
+                        ).map((item) => (
+                          <label
+                            key={item.key}
+                            className="flex items-start gap-2 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={!!member.permissions?.[item.key]}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                if (member.permissions) {
+                                  const nextPerms: AdminPermissions = {
+                                    ...member.permissions,
+                                    [item.key]: checked,
+                                  };
+                                  if (onUpdateTeamMember) {
+                                    onUpdateTeamMember(member.id, {
+                                      permissions: nextPerms,
+                                    });
+                                  } else {
+                                    onUpdateTeam((prev) =>
+                                      prev.map((m) =>
+                                        m.id === member.id
+                                          ? { ...m, permissions: nextPerms }
+                                          : m
+                                      )
+                                    );
+                                  }
+                                }
+                              }}
+                              className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                            />
+                            <span className="font-semibold text-nuit leading-snug">
+                              {item.label}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {member.status === "suspendu" && (
+                  <p className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    Accès temporairement bloqué — l&apos;historique de ses commandes, livraisons et versements reste intégralement conservé.
+                  </p>
+                )}
+
+                {(() => {
+                  const isPrimarySuperAdmin =
+                    member.email?.toLowerCase() === "lukaoacademy@gmail.com";
+                  const isSelfAccount = Boolean(
+                    currentUserId && member.id === currentUserId
+                  );
+                  const isProtected = isPrimarySuperAdmin || isSelfAccount;
+
+                  return (
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button
+                          type="button"
+                          disabled={member.status === "actif"}
+                          onClick={() => {
+                            if (onUpdateTeamMember) {
+                              onUpdateTeamMember(member.id, { status: "actif" });
+                            } else {
+                              onUpdateTeam((prev) =>
+                                prev.map((m) =>
+                                  m.id === member.id ? { ...m, status: "actif" } : m
+                                )
+                              );
+                            }
+                          }}
+                          className="py-2 px-2.5 rounded-xl text-xs font-extrabold bg-menthe hover:bg-menthe-600 text-nuit disabled:opacity-40 flex items-center justify-center gap-1"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Activer</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={member.status === "suspendu" || isProtected}
+                          title={
+                            isPrimarySuperAdmin
+                              ? "Le Super-Admin principal est protégé"
+                              : isSelfAccount
+                              ? "Impossible de suspendre votre propre compte"
+                              : "Suspendre temporairement"
+                          }
+                          onClick={() => {
+                            if (isProtected) return;
+                            if (onUpdateTeamMember) {
+                              onUpdateTeamMember(member.id, { status: "suspendu" });
+                            } else {
+                              onUpdateTeam((prev) =>
+                                prev.map((m) =>
+                                  m.id === member.id
+                                    ? { ...m, status: "suspendu" }
+                                    : m
+                                )
+                              );
+                            }
+                          }}
+                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-amber-200 bg-white hover:bg-amber-50 text-amber-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>{isPrimarySuperAdmin ? "Protégé" : "Suspendre"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={member.status === "refuse" || isProtected}
+                          onClick={() => {
+                            if (isProtected) return;
+                            if (onUpdateTeamMember) {
+                              onUpdateTeamMember(member.id, { status: "refuse" });
+                            } else {
+                              onUpdateTeam((prev) =>
+                                prev.map((m) =>
+                                  m.id === member.id
+                                    ? { ...m, status: "refuse" }
+                                    : m
+                                )
+                              );
+                            }
+                          }}
+                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Refuser</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isProtected || !isSuperAdmin}
+                          title={
+                            isPrimarySuperAdmin
+                              ? "Le Super-Admin principal ne peut pas être supprimé"
+                              : "Supprimer définitivement (permet une réinscription avec le même e-mail)"
+                          }
+                          onClick={() => {
+                            if (isProtected || !isSuperAdmin) return;
+                            setConfirmDeleteMemberId(
+                              confirmDeleteMemberId === member.id ? null : member.id
+                            );
+                          }}
+                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-red-200 bg-white hover:bg-red-50 text-red-600 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Supprimer</span>
+                        </button>
+                      </div>
+
+                      {confirmDeleteMemberId === member.id && onDeleteTeamMember && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <span className="text-red-800 font-semibold">
+                            Supprimer définitivement {member.name} ({member.email || member.phone}) ? Il pourra se réinscrire avec la même adresse e-mail.
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMemberId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteTeamMember(member.id);
+                                setConfirmDeleteMemberId(null);
+                              }}
+                              className="px-3 py-1 rounded-lg bg-red-600 text-white font-extrabold"
+                            >
+                              Confirmer
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            ))}
+          </div>
+
+          {/* Sélecteur rapide d'espace (incluant Admin Ops sans finances) */}
+          <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3">
+            <h3 className="text-sm font-extrabold font-display text-nuit">
+              Basculer d&apos;espace (Test des rôles)
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => onRoleChange("revendeur")}
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+              >
+                <Store className="w-4 h-4 text-nuit-500" />
+                <span>Vendeur</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRoleChange("livreur")}
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+              >
+                <Truck className="w-4 h-4 text-nuit-500" />
+                <span>Livreur</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRoleChange("admin_ops")}
+                className={`py-2.5 px-2 rounded-xl text-nuit font-bold flex flex-col items-center gap-1 ${
+                  !isSuperAdmin
+                    ? "border-2 border-menthe bg-menthe-50/40 font-extrabold"
+                    : "border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                }`}
+              >
+                <ClipboardList className="w-4 h-4 text-menthe-700" />
+                <span>Admin Ops</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRoleChange("admin")}
+                className={`py-2.5 px-2 rounded-xl text-nuit font-bold flex flex-col items-center gap-1 ${
+                  isSuperAdmin
+                    ? "border-2 border-menthe bg-menthe-50/40 font-extrabold"
+                    : "border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-menthe-700" />
+                <span>Super-Admin</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Barre de navigation inférieure mobile dédiée Admin */}
+      <AdminBottomNav
+        currentTab={effectiveTab}
+        onSelectTab={setAdminTab}
+        activeOrdersCount={activeOrders.length}
+        pendingUsersCount={pendingUsersCount}
+        showPayoutsTab={canManagePayouts}
+      />
+    </>
+  );
+}
