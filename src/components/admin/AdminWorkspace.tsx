@@ -1184,7 +1184,7 @@ export function AdminWorkspace({
       {/* 2. ONGLET CATALOGUE & STOCKS (SYNCHRONISÉ VENDEUR)        */}
       {/* ========================================================= */}
       {effectiveTab === "catalogue" && (
-        <div className="space-y-4 animate-in fade-in duration-150">
+        <div className="space-y-4 min-w-0 max-w-full animate-in fade-in duration-150">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold font-display text-nuit">
@@ -1465,13 +1465,13 @@ export function AdminWorkspace({
           )}
 
           {/* Liste des produits */}
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0 max-w-full">
             {products.map((prod) => {
               const isEditing = editingProdId === prod.id;
               return (
                 <div
                   key={prod.id}
-                  className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3"
+                  className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs space-y-3 min-w-0 max-w-full overflow-hidden"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
@@ -1754,8 +1754,8 @@ export function AdminWorkspace({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-w-0 max-w-full">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => adjustStock(prod, -1)}
@@ -1764,7 +1764,7 @@ export function AdminWorkspace({
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="text-xs font-extrabold text-nuit min-w-[60px] text-center">
+                          <span className="text-xs font-extrabold text-nuit min-w-[56px] text-center">
                             {prod.stockCount} en stock
                           </span>
                           <button
@@ -1777,13 +1777,13 @@ export function AdminWorkspace({
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                           <button
                             type="button"
                             onClick={() => startEditProduct(prod)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-nuit"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-nuit shrink-0"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <Pencil className="w-3.5 h-3.5 shrink-0" />
                             <span>Modifier</span>
                           </button>
 
@@ -1793,9 +1793,9 @@ export function AdminWorkspace({
                               onClick={() =>
                                 onUpdateProduct(prod.id, { isActive: true })
                               }
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-menthe-50 border border-menthe/40 text-xs font-bold text-menthe-700 hover:bg-menthe/20"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-menthe-50 border border-menthe/40 text-xs font-bold text-menthe-700 hover:bg-menthe/20 shrink-0"
                             >
-                              <Eye className="w-3.5 h-3.5" />
+                              <Eye className="w-3.5 h-3.5 shrink-0" />
                               <span>Réactiver</span>
                             </button>
                           ) : (
@@ -1807,9 +1807,9 @@ export function AdminWorkspace({
                                   confirmHideProdId === prod.id ? null : prod.id
                                 );
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 bg-white hover:bg-amber-50 text-xs font-bold text-amber-700"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 bg-white hover:bg-amber-50 text-xs font-bold text-amber-700 shrink-0"
                             >
-                              <EyeOff className="w-3.5 h-3.5" />
+                              <EyeOff className="w-3.5 h-3.5 shrink-0" />
                               <span>Masquer</span>
                             </button>
                           )}
@@ -1823,9 +1823,9 @@ export function AdminWorkspace({
                                   confirmDeleteProdId === prod.id ? null : prod.id
                                 );
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-xs font-bold text-red-600"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-xs font-bold text-red-600 shrink-0"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Supprimer</span>
                             </button>
                           )}

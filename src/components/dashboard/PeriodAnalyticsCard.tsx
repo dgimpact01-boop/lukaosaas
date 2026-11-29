@@ -209,14 +209,18 @@ export function PeriodAnalyticsCard({
               </div>
             </div>
 
-            {vendorTier !== "pro" && onOpenUpgradePro && (
+            {onOpenUpgradePro && (
               <button
                 type="button"
                 onClick={onOpenUpgradePro}
                 className="w-full py-2 px-3 rounded-xl bg-menthe/15 hover:bg-menthe/25 border border-menthe/40 text-menthe text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Crown className="w-3.5 h-3.5" />
-                <span>Passer au plan Pro — 25 000 FCFA (paiement unique)</span>
+                <span>
+                  {vendorTier === "pro"
+                    ? "Passer à Vendeur Pro+ (complément 25 000 FCFA)"
+                    : "Passer au plan Pro / Pro+ (dès 25 000 FCFA)"}
+                </span>
               </button>
             )}
           </div>

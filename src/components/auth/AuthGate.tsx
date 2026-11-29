@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Lock,
   Mail,
@@ -23,31 +23,53 @@ interface AuthGateProps {
   suspendedProfileName?: string | null;
   suspendedProfileEmail?: string | null;
   blockedReason?: "suspendu" | "refuse";
+  initialMode?: "login" | "signup" | "reset_password";
+  initialInfoMessage?: string | null;
+  onBackToLanding?: () => void;
+  onPasswordResetComplete?: () => void;
   onAuthenticated: () => void;
   onSignOut?: () => void;
 }
 
-type AuthScreenMode = "login" | "signup" | "forgot_password";
+type AuthScreenMode = "login" | "signup" | "forgot_password" | "reset_password";
 
 export function AuthGate({
   suspendedProfileName,
   suspendedProfileEmail,
   blockedReason = "suspendu",
+  initialMode = "login",
+  initialInfoMessage = null,
+  onBackToLanding,
+  onPasswordResetComplete,
   onAuthenticated,
   onSignOut,
 }: AuthGateProps) {
-  const [mode, setMode] = useState<AuthScreenMode>("login");
+  const [mode, setMode] = useState<AuthScreenMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("+221 ");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(initialInfoMessage);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (initialInfoMessage) {
+      setInfoMsg(initialInfoMessage);
+    }
+  }, [initialInfoMessage]);
 
   if (suspendedProfileName) {
     const isRefused = blockedReason === "refuse";
@@ -237,7 +259,9 @@ export function AuthGate({
     try {
       const supabase = getSupabaseBrowserClient();
       const redirectTo =
-        typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
+        typeof window !== "undefined"
+          ? `${window.location.origin}/?type=recovery`
+          : undefined;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo,
       });
@@ -255,11 +279,63 @@ export function AuthGate({
     }
   };
 
+  const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    if (newPassword.length < 6) {
+      setErrorMsg("Le nouveau mot de passe doit contenir au moins 6 caractères.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMsg("Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) {
+        setErrorMsg(
+          error.message === "New password should be different from the old password."
+            ? "Le nouveau mot de passe doit être différent de l'ancien."
+            : error.message
+        );
+        return;
+      }
+
+      await supabase.auth.signOut();
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPassword("");
+      setInfoMsg(
+        "Votre nouveau mot de passe a été enregistré avec succès ! Vous pouvez maintenant vous connecter."
+      );
+      setMode("login");
+      if (onPasswordResetComplete) {
+        onPasswordResetComplete();
+      }
+    } catch {
+      setErrorMsg("Impossible de mettre à jour le mot de passe. Réessayez.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-5">
-        {/* En-tête sombre Bleu nuit Lukao.SN */}
-        <div className="bg-nuit text-white rounded-3xl p-6 shadow-card relative overflow-hidden">
+    <div className="min-h-screen bg-[#F8FAFC] flex items-start justify-center px-4 pt-5 pb-10 sm:pt-10">
+      <div className="w-full max-w-md space-y-4">
+        {/* En-tête sombre Bleu nuit Lukao.SN — cliquable pour revenir vers la Landing Page */}
+        <button
+          type="button"
+          onClick={onBackToLanding}
+          title="Retourner à la page d'accueil Lukao.SN"
+          className="w-full text-left bg-nuit hover:bg-nuit-800 text-white rounded-3xl p-5 sm:p-6 shadow-card relative overflow-hidden transition-colors group cursor-pointer"
+        >
           <div className="flex items-center justify-between gap-3">
             <div>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-menthe/20 text-menthe border border-menthe/30 tracking-wide uppercase">
@@ -271,12 +347,18 @@ export function AuthGate({
               <p className="text-xs text-white/75 mt-1">
                 E-commerce sans stock &amp; logistique • Dakar 0 FCFA • Régions 2 000 FCFA
               </p>
+              {onBackToLanding && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-menthe mt-2 group-hover:underline">
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>Retour à l&apos;accueil</span>
+                </span>
+              )}
             </div>
             <div className="w-11 h-11 rounded-2xl bg-menthe text-nuit font-black font-display text-lg flex items-center justify-center shrink-0">
               L
             </div>
           </div>
-        </div>
+        </button>
 
         {/* Formulaire Blanc pur */}
         <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-card p-6 space-y-5">
@@ -546,6 +628,106 @@ export function AuthGate({
                 ) : (
                   <>
                     <span>Créer mon compte</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {/* MODE DÉFINIR UN NOUVEAU MOT DE PASSE (LIEN DE RÉINITIALISATION) */}
+          {mode === "reset_password" && (
+            <form onSubmit={handleUpdateRecoveredPassword} className="space-y-4">
+              <div>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-menthe-50 text-menthe-700 border border-menthe/40 uppercase">
+                  Réinitialisation sécurisée
+                </span>
+                <h2 className="text-base font-extrabold font-display text-nuit mt-2">
+                  Définir un nouveau mot de passe
+                </h2>
+                <p className="text-xs text-nuit-400 mt-0.5">
+                  Saisissez et confirmez votre nouveau mot de passe Lukao.SN.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-nuit">
+                  Nouveau mot de passe
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="6 caractères minimum"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={
+                      showNewPassword
+                        ? "Masquer le nouveau mot de passe"
+                        : "Afficher le nouveau mot de passe"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-nuit-400 hover:text-nuit transition-colors"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-nuit">
+                  Confirmer le nouveau mot de passe
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type={showConfirmNewPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Confirmez le mot de passe"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmNewPassword((prev) => !prev)}
+                    aria-label={
+                      showConfirmNewPassword
+                        ? "Masquer la confirmation"
+                        : "Afficher la confirmation"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-nuit-400 hover:text-nuit transition-colors"
+                  >
+                    {showConfirmNewPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <span>Enregistrer mon nouveau mot de passe</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

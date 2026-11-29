@@ -87,14 +87,16 @@ export function GainsView({
             Paiement manuel chaque fin de semaine via Wave ou Orange Money.
           </p>
         </div>
-        {vendorTier !== "pro" && onOpenUpgradePro && (
+        {onOpenUpgradePro && (
           <button
             type="button"
             onClick={onOpenUpgradePro}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-nuit hover:bg-nuit-800 text-menthe text-xs font-extrabold shadow-xs transition-colors"
           >
             <Crown className="w-3.5 h-3.5" />
-            <span>Passer au plan Pro</span>
+            <span>
+              {vendorTier === "pro" ? "Passer à Pro+" : "Passer au plan Pro"}
+            </span>
           </button>
         )}
       </div>

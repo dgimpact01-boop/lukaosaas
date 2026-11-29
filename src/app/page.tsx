@@ -17,6 +17,7 @@ import { CreateOrderView } from "@/components/orders/CreateOrderView";
 import { DriverWorkspace } from "@/components/driver/DriverWorkspace";
 import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
 import { AuthGate } from "@/components/auth/AuthGate";
+import { LandingPage } from "@/components/landing/LandingPage";
 import { UpgradeToProModal } from "@/components/vendor/UpgradeToProModal";
 import {
   AdminPermissions,
@@ -67,6 +68,12 @@ export default function DashboardPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<
+    "login" | "signup" | "reset_password"
+  >("login");
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [authInfoMessage, setAuthInfoMessage] = useState<string | null>(null);
   const [currentProfile, setCurrentProfile] = useState<TeamMember | null>(null);
   const [accessToken, setAccessToken] = useState<string | undefined>(undefined);
 
@@ -142,12 +149,35 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    // Détection immédiate d'un lien de réinitialisation dans le hash ou la query string
+    if (typeof window !== "undefined") {
+      const hash = window.location.hash || "";
+      const search = window.location.search || "";
+      const searchParams = new URLSearchParams(search);
+      const isRecoveryUrl =
+        hash.includes("type=recovery") ||
+        searchParams.get("type") === "recovery";
+
+      if (isRecoveryUrl) {
+        setIsPasswordRecovery(true);
+        setAuthInitialMode("reset_password");
+        setShowAuthScreen(true);
+      }
+    }
+
     void loadSessionAndData();
 
     const supabase = getSupabaseBrowserClient();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+        setAuthInitialMode("reset_password");
+        setShowAuthScreen(true);
+        return;
+      }
+
       if (!session) {
         setIsAuthenticated(false);
         setCurrentProfile(null);
@@ -279,8 +309,66 @@ export default function DashboardPage() {
     );
   }
 
+  if (isPasswordRecovery) {
+    return (
+      <AuthGate
+        initialMode="reset_password"
+        onBackToLanding={() => {
+          setIsPasswordRecovery(false);
+          setShowAuthScreen(false);
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", window.location.pathname);
+          }
+        }}
+        onPasswordResetComplete={() => {
+          setIsPasswordRecovery(false);
+          setIsAuthenticated(false);
+          setAuthInitialMode("login");
+          setAuthInfoMessage(
+            "Votre nouveau mot de passe a été enregistré avec succès ! Connectez-vous maintenant."
+          );
+          setShowAuthScreen(true);
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", window.location.pathname);
+          }
+        }}
+        onAuthenticated={() => void loadSessionAndData()}
+      />
+    );
+  }
+
   if (!isAuthenticated) {
-    return <AuthGate onAuthenticated={() => void loadSessionAndData()} />;
+    if (!showAuthScreen) {
+      return (
+        <LandingPage
+          onOpenAuth={(tab) => {
+            setAuthInfoMessage(null);
+            setAuthInitialMode(tab);
+            setShowAuthScreen(true);
+            if (typeof window !== "undefined") {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          }}
+        />
+      );
+    }
+    return (
+      <AuthGate
+        initialMode={authInitialMode}
+        initialInfoMessage={authInfoMessage}
+        onBackToLanding={() => {
+          setAuthInfoMessage(null);
+          setShowAuthScreen(false);
+          if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }}
+        onAuthenticated={() => {
+          setAuthInfoMessage(null);
+          void loadSessionAndData();
+        }}
+      />
+    );
   }
 
   if (
@@ -796,12 +884,13 @@ export default function DashboardPage() {
         onClose={() => setSelectedOrder(null)}
       />
 
-      {/* Modale Passer au plan Pro (25 000 FCFA paiement unique) */}
+      {/* Modale Plans Vendeurs (Simple / Pro 25 000 FCFA / Pro+ 50 000 FCFA) */}
       <UpgradeToProModal
         isOpen={isUpgradeProOpen}
         onClose={() => setIsUpgradeProOpen(false)}
         vendorName={currentProfile?.name}
         vendorEmail={currentProfile?.email}
+        currentTier={currentVendorTier}
       />
     </div>
   );
