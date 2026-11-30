@@ -5,6 +5,7 @@ import {
   Order,
   OrderItem,
   Product,
+  ReferralBonus,
   TeamMember,
   UrgentPayoutRequest,
   UserRole,
@@ -23,6 +24,8 @@ export interface ProfileRow {
   status: "en_attente" | "actif" | "suspendu";
   refused?: boolean | null;
   vendor_tier?: VendorTier | null;
+  referral_code?: string | null;
+  referred_by?: string | null;
   permissions: AdminPermissions | null;
 }
 
@@ -118,6 +121,8 @@ export function mapProfileRow(row: ProfileRow): TeamMember {
     joinedDate: row.joined_date,
     status: row.refused ? "refuse" : row.status,
     vendorTier: row.vendor_tier === "pro" ? "pro" : "simple",
+    referralCode: row.referral_code || undefined,
+    referredBy: row.referred_by || undefined,
     permissions:
       row.role === "Admin"
         ? { ...DEFAULT_ADMIN_PERMISSIONS, ...(row.permissions || {}) }
@@ -598,6 +603,85 @@ export async function updateTeamMemberInSupabase(
   }
 
   return mapProfileRow(data as ProfileRow);
+}
+
+export async function createTeamMemberWithPasswordInSupabase(
+  member: Omit<TeamMember, "id"> & { password: string },
+  accessToken?: string
+): Promise<{ ok: boolean; profile?: TeamMember; error?: string }> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || (!accessToken && !supabaseAnonKey)) {
+    return { ok: false, error: "Configuration Supabase manquante" };
+  }
+
+  try {
+    const resp = await fetch(`${supabaseUrl}/functions/v1/create-team-member`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken || supabaseAnonKey}`,
+        ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {}),
+      },
+      body: JSON.stringify({
+        name: member.name,
+        email: member.email,
+        password: member.password,
+        phone: member.phone,
+        role: member.role,
+        city: member.city || "Dakar",
+        permissions: member.permissions,
+      }),
+    });
+    const json = await resp.json();
+    if (!resp.ok || !json?.ok || !json?.profile) {
+      return { ok: false, error: json?.error || "Impossible de créer le compte." };
+    }
+    return { ok: true, profile: mapProfileRow(json.profile as ProfileRow) };
+  } catch {
+    return { ok: false, error: "Erreur réseau lors de la création du compte." };
+  }
+}
+
+export async function fetchReferralSummary(profileId: string): Promise<{
+  referralsCount: number;
+  proReferralsCount: number;
+  bonuses: ReferralBonus[];
+}> {
+  const supabase = getSupabaseBrowserClient();
+
+  const [referralsRes, bonusesRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, vendor_tier")
+      .eq("referred_by", profileId),
+    supabase
+      .from("referral_bonuses")
+      .select("*")
+      .eq("referrer_id", profileId)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const refs = (referralsRes.data || []) as { id: string; vendor_tier?: string | null }[];
+  const proCount = refs.filter((r) => r.vendor_tier === "pro").length;
+  const bonuses: ReferralBonus[] = ((bonusesRes.data || []) as Record<string, unknown>[]).map(
+    (row) => ({
+      id: String(row.id),
+      referrerId: String(row.referrer_id),
+      referredId: String(row.referred_id),
+      referredName: String(row.referred_name || "Filleul"),
+      amount: Number(row.amount) || 1000,
+      status: row.status === "verse" ? "verse" : "a_payer",
+      createdAt: String(row.created_at),
+      paidAt: row.paid_at ? String(row.paid_at) : undefined,
+    })
+  );
+
+  return {
+    referralsCount: refs.length,
+    proReferralsCount: proCount,
+    bonuses,
+  };
 }
 
 export async function deleteTeamMemberInSupabase(

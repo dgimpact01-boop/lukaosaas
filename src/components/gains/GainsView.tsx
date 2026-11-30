@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { Banknote, Info, CheckCircle2, Zap, Lock, Crown } from "lucide-react";
-import { Order, UrgentPayoutRequest, VendorTier } from "@/types";
+import { Order, ReferralBonus, UrgentPayoutRequest, VendorTier } from "@/types";
+import { ReferralCard } from "@/components/vendor/ReferralCard";
 import { formatFCFA } from "@/lib/format/money";
 import { formatDateSN } from "@/lib/format/date";
 
@@ -10,6 +11,10 @@ interface GainsViewProps {
   orders: Order[];
   vendorTier?: VendorTier;
   urgentRequests?: UrgentPayoutRequest[];
+  referralCode?: string;
+  referralsCount?: number;
+  proReferralsCount?: number;
+  referralBonuses?: ReferralBonus[];
   onRequestUrgentPayout?: (amount: number) => Promise<void> | void;
   onOpenUpgradePro?: () => void;
 }
@@ -33,6 +38,10 @@ export function GainsView({
   orders,
   vendorTier = "simple",
   urgentRequests = [],
+  referralCode,
+  referralsCount = 0,
+  proReferralsCount = 0,
+  referralBonuses = [],
   onRequestUrgentPayout,
   onOpenUpgradePro,
 }: GainsViewProps) {
@@ -52,16 +61,24 @@ export function GainsView({
     (o) => o.deliveryStatus !== "Annulée" && o.deliveryStatus !== "Annulé"
   );
 
-  // Soldes calculés en direct sur les commandes partagées
-  const payableAmount = activeOrders
-    .filter(
-      (o) =>
-        (o.deliveryStatus === "Livrée" ||
-          o.deliveryStatus === "Livré" ||
-          o.cashCollectedByLukao) &&
-        !o.vendorPaid
-    )
-    .reduce((sum, o) => sum + o.commissionTotal, 0);
+  const unpaidReferralAmount = referralBonuses
+    .filter((b) => b.status === "a_payer")
+    .reduce((sum, b) => sum + b.amount, 0);
+  const paidReferralAmount = referralBonuses
+    .filter((b) => b.status === "verse")
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  // Soldes calculés en direct sur les commandes partagées + primes parrainage
+  const payableAmount =
+    activeOrders
+      .filter(
+        (o) =>
+          (o.deliveryStatus === "Livrée" ||
+            o.deliveryStatus === "Livré" ||
+            o.cashCollectedByLukao) &&
+          !o.vendorPaid
+      )
+      .reduce((sum, o) => sum + o.commissionTotal, 0) + unpaidReferralAmount;
 
   const pendingAmount = activeOrders
     .filter(
@@ -73,7 +90,8 @@ export function GainsView({
     .reduce((sum, o) => sum + o.commissionTotal, 0);
 
   const paidOrders = activeOrders.filter((o) => o.vendorPaid);
-  const paidAmount = paidOrders.reduce((sum, o) => sum + o.commissionTotal, 0);
+  const paidAmount =
+    paidOrders.reduce((sum, o) => sum + o.commissionTotal, 0) + paidReferralAmount;
 
   return (
     <div className="space-y-4 animate-in fade-in duration-150">
@@ -212,6 +230,14 @@ export function GainsView({
           Un gain passe en <strong className="font-extrabold">« À payer »</strong> dès que la commande est livrée et le cash remis par le livreur à Lukao.
         </p>
       </div>
+
+      {/* Carte Parrainage Vendeur (+1 000 FCFA à l'activation Pro) */}
+      <ReferralCard
+        referralCode={referralCode}
+        referralsCount={referralsCount}
+        proReferralsCount={proReferralsCount}
+        bonuses={referralBonuses}
+      />
 
       {/* 4. Deux onglets : Détail par commande / Versements reçus */}
       <div className="p-1 bg-[#EEF2F6] rounded-2xl grid grid-cols-2 gap-1 text-xs">

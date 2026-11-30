@@ -19,11 +19,13 @@ import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { UpgradeToProModal } from "@/components/vendor/UpgradeToProModal";
+import { ReferralCard } from "@/components/vendor/ReferralCard";
 import {
   AdminPermissions,
   AppNotification,
   Order,
   Product,
+  ReferralBonus,
   TeamMember,
   UrgentPayoutRequest,
   UserRole,
@@ -42,10 +44,12 @@ import {
   OrderRow,
   ProductRow,
   ProfileRow,
+  createTeamMemberWithPasswordInSupabase,
   deleteProductInSupabase,
   deleteTeamMemberInSupabase,
   fetchAllWorkspaceData,
   fetchCurrentUserProfile,
+  fetchReferralSummary,
   fetchUrgentPayoutRequests,
   insertNotificationInSupabase,
   insertOrderInSupabase,
@@ -86,6 +90,9 @@ export default function DashboardPage() {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [urgentRequests, setUrgentRequests] = useState<UrgentPayoutRequest[]>([]);
+  const [referralsCount, setReferralsCount] = useState(0);
+  const [proReferralsCount, setProReferralsCount] = useState(0);
+  const [referralBonuses, setReferralBonuses] = useState<ReferralBonus[]>([]);
   const [bellPulse, setBellPulse] = useState(false);
 
   // Filtre de période / date harmonisé sur les 3 espaces
@@ -129,15 +136,19 @@ export default function DashboardPage() {
         setActiveRole(mapRoleToUserRole(profile.role));
         if (profile.status === "actif") {
           setDataLoading(true);
-          const [workspace, urgentList] = await Promise.all([
+          const [workspace, urgentList, refSummary] = await Promise.all([
             fetchAllWorkspaceData(),
             fetchUrgentPayoutRequests(),
+            fetchReferralSummary(profile.id),
           ]);
           setOrders(workspace.orders);
           setProducts(workspace.products);
           setTeam(workspace.team);
           setNotifications(workspace.notifications);
           setUrgentRequests(urgentList);
+          setReferralsCount(refSummary.referralsCount);
+          setProReferralsCount(refSummary.proReferralsCount);
+          setReferralBonuses(refSummary.bonuses);
           setDataLoading(false);
         }
       }
@@ -149,11 +160,15 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    // Détection immédiate d'un lien de réinitialisation dans le hash ou la query string
+    // Capture du code parrainage ?ref=CODE dans localStorage + détection lien de réinitialisation
     if (typeof window !== "undefined") {
       const hash = window.location.hash || "";
       const search = window.location.search || "";
       const searchParams = new URLSearchParams(search);
+      const refCode = searchParams.get("ref")?.trim().toUpperCase();
+      if (refCode) {
+        window.localStorage.setItem("lukao_ref_code", refCode);
+      }
       const isRecoveryUrl =
         hash.includes("type=recovery") ||
         searchParams.get("type") === "recovery";
@@ -557,14 +572,34 @@ export default function DashboardPage() {
     void deleteProductInSupabase(productId);
   };
 
-  // Ajout / mise à jour / suppression membre Équipe -> Supabase profiles + auth.users
-  const handleAddTeamMember = async (member: Omit<TeamMember, "id">) => {
+  // Ajout / mise à jour / suppression membre Équipe -> Supabase Auth (confirmé) + profiles
+  const handleAddTeamMember = async (
+    member: Omit<TeamMember, "id"> & { password?: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (member.password && member.email) {
+      const res = await createTeamMemberWithPasswordInSupabase(
+        { ...member, password: member.password },
+        accessToken
+      );
+      if (res.ok && res.profile) {
+        setTeam((prev) =>
+          prev.some((m) => m.id === res.profile!.id)
+            ? prev
+            : [res.profile!, ...prev]
+        );
+        return { ok: true };
+      }
+      return { ok: false, error: res.error || "Erreur création membre" };
+    }
+
     const created = await insertTeamMemberInSupabase(member);
     if (created) {
       setTeam((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [created, ...prev]
       );
+      return { ok: true };
     }
+    return { ok: false, error: "Impossible de créer le profil." };
   };
 
   const handleDeleteTeamMember = async (memberId: string) => {
@@ -633,16 +668,21 @@ export default function DashboardPage() {
     }
   };
 
-  // Compteurs financiers Vendeur
-  const vendorPayableAmount = orders
-    .filter(
-      (o) =>
-        (o.deliveryStatus === "Livrée" ||
-          o.deliveryStatus === "Livré" ||
-          o.cashCollectedByLukao) &&
-        !o.vendorPaid
-    )
-    .reduce((sum, o) => sum + o.commissionTotal, 0);
+  // Compteurs financiers Vendeur (commandes + primes parrainage à payer)
+  const unpaidReferralBonusTotal = referralBonuses
+    .filter((b) => b.status === "a_payer")
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  const vendorPayableAmount =
+    orders
+      .filter(
+        (o) =>
+          (o.deliveryStatus === "Livrée" ||
+            o.deliveryStatus === "Livré" ||
+            o.cashCollectedByLukao) &&
+          !o.vendorPaid
+      )
+      .reduce((sum, o) => sum + o.commissionTotal, 0) + unpaidReferralBonusTotal;
 
   const vendorPendingAmount = periodOrders
     .filter(
@@ -767,6 +807,12 @@ export default function DashboardPage() {
                     pendingAmount={vendorPendingAmount}
                     vendorTier={currentVendorTier}
                   />
+                  <ReferralCard
+                    referralCode={currentProfile?.referralCode}
+                    referralsCount={referralsCount}
+                    proReferralsCount={proReferralsCount}
+                    bonuses={referralBonuses}
+                  />
                   <OrdersRealtimeFeed
                     orders={periodOrders}
                     onSelectOrder={setSelectedOrder}
@@ -803,6 +849,10 @@ export default function DashboardPage() {
                   orders={orders}
                   vendorTier={currentVendorTier}
                   urgentRequests={urgentRequests}
+                  referralCode={currentProfile?.referralCode}
+                  referralsCount={referralsCount}
+                  proReferralsCount={proReferralsCount}
+                  referralBonuses={referralBonuses}
                   onRequestUrgentPayout={handleRequestUrgentPayout}
                   onOpenUpgradePro={() => setIsUpgradeProOpen(true)}
                 />
@@ -840,7 +890,7 @@ export default function DashboardPage() {
               products={products}
               team={team}
               onUpdateTeam={setTeam}
-              onAddTeamMember={(m) => void handleAddTeamMember(m)}
+              onAddTeamMember={handleAddTeamMember}
               onUpdateTeamMember={handleUpdateTeamMember}
               onDeleteTeamMember={(id) => void handleDeleteTeamMember(id)}
               onUpdateOrder={handleUpdateOrder}

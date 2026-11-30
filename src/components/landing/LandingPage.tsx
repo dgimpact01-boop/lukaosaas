@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -58,6 +58,41 @@ const FAQ_ITEMS = [
 export function LandingPage({ onOpenAuth }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Fermeture automatique du menu mobile au clic/tap extérieur, au scroll ou via Échap
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && headerRef.current && !headerRef.current.contains(target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    const handleScroll = () => {
+      setMobileMenuOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutside, true);
+    document.addEventListener("touchstart", handleOutside, true);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("touchstart", handleOutside, true);
+      window.removeEventListener("scroll", handleScroll);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   const navLinks = [
     { href: "#comment-ca-marche", label: "Comment ça marche" },
@@ -71,7 +106,10 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       {/* ================================================================= */}
       {/* A. BARRE DE NAVIGATION STICKY                                     */}
       {/* ================================================================= */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]"
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Logo Lukao.SN */}
           <a href="#" className="flex items-center gap-2.5 shrink-0">

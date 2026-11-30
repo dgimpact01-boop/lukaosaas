@@ -57,7 +57,21 @@ export function AuthGate({
   const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("+221 ");
+  const [savedReferralCode, setSavedReferralCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const refFromUrl = params.get("ref")?.trim().toUpperCase();
+    if (refFromUrl) {
+      window.localStorage.setItem("lukao_ref_code", refFromUrl);
+      setSavedReferralCode(refFromUrl);
+    } else {
+      const stored = window.localStorage.getItem("lukao_ref_code");
+      if (stored) setSavedReferralCode(stored);
+    }
+  }, []);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(initialInfoMessage);
 
@@ -224,6 +238,7 @@ export function AuthGate({
           data: {
             name: fullName.trim(),
             phone: phone.trim(),
+            ...(savedReferralCode ? { referral_code: savedReferralCode } : {}),
           },
         },
       });
@@ -497,6 +512,12 @@ export function AuthGate({
           {/* MODE CRÉATION DE COMPTE */}
           {mode === "signup" && (
             <form onSubmit={handleSignup} className="space-y-3">
+              {savedReferralCode && (
+                <div className="px-3 py-2 rounded-xl bg-menthe-50 border border-menthe/40 text-[11px] font-bold text-menthe-800 flex items-center justify-between gap-2">
+                  <span>Code parrainage appliqué : {savedReferralCode}</span>
+                  <span className="text-menthe-700">✓</span>
+                </div>
+              )}
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-nuit">
                   Nom complet

@@ -20,7 +20,20 @@ export interface TeamMember {
   joinedDate: string;
   status: "en_attente" | "actif" | "suspendu" | "refuse";
   vendorTier?: VendorTier;
+  referralCode?: string;
+  referredBy?: string;
   permissions?: AdminPermissions;
+}
+
+export interface ReferralBonus {
+  id: string;
+  referrerId: string;
+  referredId: string;
+  referredName: string;
+  amount: number;
+  status: "a_payer" | "verse";
+  createdAt: string;
+  paidAt?: string;
 }
 
 export interface UrgentPayoutRequest {

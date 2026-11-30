@@ -35,6 +35,8 @@ import {
   Eye,
   Trash2,
   Ban,
+  Copy,
+  Check,
 } from "lucide-react";
 import { AdminPermissions, Order, Product, TeamMember, UserRole } from "@/types";
 import { AdminBottomNav, AdminTab } from "./AdminBottomNav";
@@ -53,7 +55,9 @@ interface AdminWorkspaceProps {
   products: Product[];
   team: TeamMember[];
   onUpdateTeam: React.Dispatch<React.SetStateAction<TeamMember[]>>;
-  onAddTeamMember?: (member: Omit<TeamMember, "id">) => void;
+  onAddTeamMember?: (
+    member: Omit<TeamMember, "id"> & { password?: string }
+  ) => Promise<{ ok: boolean; error?: string }> | void;
   onUpdateTeamMember?: (
     memberId: string,
     patch: Partial<Pick<TeamMember, "status" | "permissions" | "vendorTier">>
@@ -78,12 +82,6 @@ interface PayoutRecord {
   date: string;
   note: string;
 }
-
-const DRIVERS_LIST = [
-  "Cheikh Ndiaye — Moto Dakar",
-  "Ibrahima Fall — Dakar Centre",
-  "Modou Sène — Régions / Thiès",
-];
 
 const CANCELLATION_REASONS = [
   "Client injoignable",
@@ -223,6 +221,12 @@ export function AdminWorkspace({
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberPhone, setNewMemberPhone] = useState("+221 ");
   const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberPassword, setNewMemberPassword] = useState("");
+  const [showNewMemberPassword, setShowNewMemberPassword] = useState(false);
+  const [copiedNewMemberPassword, setCopiedNewMemberPassword] = useState(false);
+  const [creatingMember, setCreatingMember] = useState(false);
+  const [createMemberError, setCreateMemberError] = useState<string | null>(null);
+  const [createMemberSuccess, setCreateMemberSuccess] = useState<string | null>(null);
   const [newMemberRole, setNewMemberRole] =
     useState<TeamMember["role"]>("Vendeur");
   const [newMemberPerms, setNewMemberPerms] = useState<AdminPermissions>({
@@ -322,6 +326,14 @@ export function AdminWorkspace({
     payoutHistory.reduce((sum, p) => sum + p.amount, 0)
   );
   const pendingUsersCount = team.filter((m) => m.status === "en_attente").length;
+
+  // Liste réelle des livreurs issus de Supabase (public.profiles avec rôle Livreur)
+  const realDrivers = team.filter(
+    (m) =>
+      m.role.toLowerCase() === "livreur" &&
+      m.status !== "suspendu" &&
+      m.status !== "refuse"
+  );
 
   // =========================================================
   // HANDLERS COMMANDES
@@ -958,23 +970,35 @@ export function AdminWorkspace({
                         </span>
                       </div>
 
-                      {/* Assignation livreur */}
-                      <div className="pt-1 flex items-center gap-2">
+                      {/* Assignation livreur (dynamique depuis Supabase, sans débordement mobile) */}
+                      <div className="pt-1 flex items-center gap-2 min-w-0 max-w-full overflow-hidden">
                         <Truck className="w-3.5 h-3.5 text-nuit-400 shrink-0" />
                         <select
-                          value={order.assignedDriver || DRIVERS_LIST[0]}
+                          value={
+                            realDrivers.some((d) => d.name === order.assignedDriver)
+                              ? order.assignedDriver || ""
+                              : ""
+                          }
+                          disabled={realDrivers.length === 0}
                           onChange={(e) =>
                             onUpdateOrder(order.id, {
-                              assignedDriver: e.target.value,
+                              assignedDriver: e.target.value || undefined,
                             })
                           }
-                          className="flex-1 py-1.5 px-2.5 bg-white border border-[#E5E7EB] rounded-lg text-[11px] font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                          className="w-full min-w-0 max-w-full box-border truncate py-1.5 px-2.5 bg-white border border-[#E5E7EB] rounded-lg text-xs font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe disabled:opacity-70 disabled:bg-[#F8FAFC]"
                         >
-                          {DRIVERS_LIST.map((drv) => (
-                            <option key={drv} value={drv}>
-                              Livreur : {drv}
-                            </option>
-                          ))}
+                          {realDrivers.length === 0 ? (
+                            <option value="">Aucun livreur disponible</option>
+                          ) : (
+                            <>
+                              <option value="">Livreur : Non assigné</option>
+                              {realDrivers.map((drv) => (
+                                <option key={drv.id} value={drv.name}>
+                                  Livreur : {drv.name}
+                                </option>
+                              ))}
+                            </>
+                          )}
                         </select>
                       </div>
                     </div>
@@ -2066,17 +2090,34 @@ export function AdminWorkspace({
             </button>
           </div>
 
-          {/* Formulaire « + Ajouter un membre » avec permissions granulaires pour Admin */}
+          {createMemberSuccess && (
+            <div className="p-3.5 rounded-2xl bg-menthe-50 border border-menthe/40 text-xs font-bold text-menthe-800 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-menthe-700 shrink-0" />
+              <span>{createMemberSuccess}</span>
+            </div>
+          )}
+
+          {/* Formulaire « + Ajouter un membre » avec mot de passe initial (Auth confirmé) & permissions granulaires */}
           {showAddMember && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                setCreateMemberError(null);
+                setCreateMemberSuccess(null);
                 if (!newMemberName.trim() || !newMemberPhone.trim()) return;
+                if (!newMemberEmail.trim()) {
+                  setCreateMemberError("L'adresse e-mail est obligatoire pour créer le compte.");
+                  return;
+                }
+                if (newMemberPassword.length < 6) {
+                  setCreateMemberError("Le mot de passe initial doit contenir au moins 6 caractères.");
+                  return;
+                }
                 const newMember: TeamMember = {
                   id: `usr-${Date.now()}`,
                   name: newMemberName.trim(),
                   phone: newMemberPhone.trim(),
-                  email: newMemberEmail.trim() || undefined,
+                  email: newMemberEmail.trim(),
                   role: newMemberRole,
                   city: "Dakar",
                   joinedDate: new Date().toISOString(),
@@ -2095,22 +2136,45 @@ export function AdminWorkspace({
                       : undefined,
                 };
                 if (onAddTeamMember) {
+                  setCreatingMember(true);
                   const { id: _unused, ...memberPayload } = newMember;
-                  onAddTeamMember(memberPayload);
+                  const result = await onAddTeamMember({
+                    ...memberPayload,
+                    password: newMemberPassword,
+                  });
+                  setCreatingMember(false);
+                  if (result && !result.ok) {
+                    setCreateMemberError(
+                      result.error || "Erreur lors de la création du compte."
+                    );
+                    return;
+                  }
                 } else {
                   onUpdateTeam((prev) => [newMember, ...prev]);
                 }
+                setCreateMemberSuccess(
+                  `Compte ${newMember.name} (${newMember.email}) créé et confirmé ! Connexion immédiate possible.`
+                );
+                setTimeout(() => setCreateMemberSuccess(null), 6000);
                 setNewMemberName("");
                 setNewMemberPhone("+221 ");
                 setNewMemberEmail("");
+                setNewMemberPassword("");
+                setShowNewMemberPassword(false);
                 setNewMemberRole("Vendeur");
                 setShowAddMember(false);
               }}
               className="bg-white rounded-2xl p-4 sm:p-5 border border-menthe/50 shadow-xs space-y-3.5 text-xs animate-in fade-in duration-150"
             >
               <h3 className="text-sm font-extrabold font-display text-nuit">
-                Nouveau membre de l&apos;équipe Lukao
+                Nouveau membre de l&apos;équipe Lukao.SN
               </h3>
+
+              {createMemberError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+                  {createMemberError}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2145,34 +2209,90 @@ export function AdminWorkspace({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-nuit block mb-1">
-                    E-mail (optionnel)
+                    E-mail <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="email"
+                    required
                     value={newMemberEmail}
                     onChange={(e) => setNewMemberEmail(e.target.value)}
-                    placeholder="prenom@lukao.sn"
+                    placeholder="prenom@gmail.com"
                     className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
 
                 <div>
                   <label className="font-bold text-nuit block mb-1">
-                    Rôle <span className="text-red-500">*</span>
+                    Mot de passe initial (min. 6 car.) <span className="text-red-500">*</span>
                   </label>
-                  <select
-                    value={newMemberRole}
-                    onChange={(e) =>
-                      setNewMemberRole(e.target.value as TeamMember["role"])
-                    }
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
-                  >
-                    <option value="Vendeur">Vendeur</option>
-                    <option value="Livreur">Livreur</option>
-                    <option value="Admin">Admin (permissions granulaires)</option>
-                    <option value="Super-Admin">Super-Admin (accès complet)</option>
-                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1 min-w-0">
+                      <input
+                        type={showNewMemberPassword ? "text" : "password"}
+                        required
+                        minLength={6}
+                        value={newMemberPassword}
+                        onChange={(e) => setNewMemberPassword(e.target.value)}
+                        placeholder="Min. 6 caractères"
+                        className="w-full pl-3 pr-9 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewMemberPassword((prev) => !prev)}
+                        aria-label={
+                          showNewMemberPassword
+                            ? "Masquer le mot de passe"
+                            : "Afficher le mot de passe"
+                        }
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-nuit-400 hover:text-nuit"
+                      >
+                        {showNewMemberPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!newMemberPassword}
+                      onClick={() => {
+                        if (!newMemberPassword) return;
+                        if (navigator?.clipboard?.writeText) {
+                          void navigator.clipboard.writeText(newMemberPassword);
+                        }
+                        setCopiedNewMemberPassword(true);
+                        setTimeout(() => setCopiedNewMemberPassword(false), 2000);
+                      }}
+                      title="Copier le mot de passe"
+                      className="px-2.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-menthe-50 text-nuit font-bold shrink-0 disabled:opacity-40 inline-flex items-center gap-1"
+                    >
+                      {copiedNewMemberPassword ? (
+                        <Check className="w-4 h-4 text-menthe-700" />
+                      ) : (
+                        <Copy className="w-4 h-4 text-nuit-500" />
+                      )}
+                    </button>
+                  </div>
                 </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-nuit block mb-1">
+                  Rôle <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={newMemberRole}
+                  onChange={(e) =>
+                    setNewMemberRole(e.target.value as TeamMember["role"])
+                  }
+                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                >
+                  <option value="Vendeur">Vendeur</option>
+                  <option value="Livreur">Livreur</option>
+                  <option value="Admin">Admin (permissions granulaires)</option>
+                  <option value="Super-Admin">Super-Admin (accès complet)</option>
+                </select>
               </div>
 
               {/* Cases à cocher de permissions granulaires lorsque le rôle Admin est sélectionné */}
@@ -2285,9 +2405,10 @@ export function AdminWorkspace({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-nuit hover:bg-nuit-800 text-white font-bold"
+                  disabled={creatingMember}
+                  className="px-4 py-2 rounded-xl bg-nuit hover:bg-nuit-800 text-white font-bold disabled:opacity-50"
                 >
-                  Créer le membre
+                  {creatingMember ? "Création..." : "Créer le membre"}
                 </button>
               </div>
             </form>
