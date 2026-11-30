@@ -37,6 +37,7 @@ import {
   Ban,
   Copy,
   Check,
+  ChevronDown,
 } from "lucide-react";
 import { AdminPermissions, Order, Product, TeamMember, UserRole } from "@/types";
 import { AdminBottomNav, AdminTab } from "./AdminBottomNav";
@@ -46,6 +47,7 @@ import { PeriodSelection } from "@/lib/format/period";
 import { formatFCFA } from "@/lib/format/money";
 import { formatDateSN } from "@/lib/format/date";
 import { uploadMarketingMedia } from "@/lib/supabase/data";
+import { PhoneInput, validatePhoneNumber } from "@/components/ui/PhoneInput";
 
 interface AdminWorkspaceProps {
   orders: Order[];
@@ -94,7 +96,6 @@ const CANCELLATION_REASONS = [
 const LIFECYCLE_STEPS = [
   { key: "Nouvelle", short: "Nouvelle" },
   { key: "Confirmée", short: "Confirmée" },
-  { key: "En préparation", short: "Prépa." },
   { key: "En route", short: "En route" },
   { key: "Livrée", short: "Livrée" },
 ] as const;
@@ -179,6 +180,7 @@ const INITIAL_PAYOUT_HISTORY: PayoutRecord[] = [
 
 function normalizeStatus(status: Order["deliveryStatus"]): string {
   if (status === "Non expédié") return "Nouvelle";
+  if (status === "En préparation") return "Confirmée";
   if (status === "Livré") return "Livrée";
   if (status === "En cours") return "En route";
   if (status === "Annulé") return "Annulée";
@@ -216,10 +218,16 @@ export function AdminWorkspace({
   const [filterStatus, setFilterStatus] = useState<string>("Toutes");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Ajout membre Équipe + permissions granulaires
+  // Ajout membre Équipe + panneau repliable de recherche & filtres rapides
   const [showAddMember, setShowAddMember] = useState(false);
+  const [showTeamList, setShowTeamList] = useState(false);
+  const [teamSearchQuery, setTeamSearchQuery] = useState("");
+  const [teamQuickFilter, setTeamQuickFilter] = useState<
+    "Tous" | "Simple" | "Pro" | "Pro+" | "Livreur"
+  >("Tous");
   const [newMemberName, setNewMemberName] = useState("");
-  const [newMemberPhone, setNewMemberPhone] = useState("+221 ");
+  const [newMemberPhoneCountry, setNewMemberPhoneCountry] = useState("SN");
+  const [newMemberPhone, setNewMemberPhone] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberPassword, setNewMemberPassword] = useState("");
   const [showNewMemberPassword, setShowNewMemberPassword] = useState(false);
@@ -346,11 +354,6 @@ export function AdminWorkspace({
         statusKey: "confirmee",
       });
     } else if (current === "Confirmée") {
-      onUpdateOrder(order.id, {
-        deliveryStatus: "En préparation",
-        statusKey: "preparation",
-      });
-    } else if (current === "En préparation") {
       onUpdateOrder(order.id, {
         deliveryStatus: "En route",
         statusKey: "en_route",
@@ -603,12 +606,54 @@ export function AdminWorkspace({
     setTimeout(() => setPayoutFeedback(null), 4000);
   };
 
+  // Filtrage combiné (recherche nom / téléphone sans indicatif-espaces / e-mail + 5 filtres rapides)
+  const filteredTeam = team.filter((member) => {
+    if (teamQuickFilter === "Simple") {
+      if (member.role !== "Vendeur" || (member.vendorTier || "simple") !== "simple") {
+        return false;
+      }
+    } else if (teamQuickFilter === "Pro") {
+      if (member.role !== "Vendeur" || member.vendorTier !== "pro") {
+        return false;
+      }
+    } else if (teamQuickFilter === "Pro+") {
+      if (member.role !== "Vendeur" || (member.vendorTier as string) !== "pro_plus") {
+        return false;
+      }
+    } else if (teamQuickFilter === "Livreur") {
+      if (member.role !== "Livreur") {
+        return false;
+      }
+    }
+
+    const rawQ = teamSearchQuery.trim().toLowerCase();
+    if (!rawQ) return true;
+
+    const nameMatch = member.name.toLowerCase().includes(rawQ);
+    const emailMatch = (member.email || "").toLowerCase().includes(rawQ);
+    const rawPhoneMatch = (member.phone || "").toLowerCase().includes(rawQ);
+
+    const qDigits = rawQ.replace(/\D/g, "");
+    const qDigitsNoPrefix = qDigits.startsWith("221") ? qDigits.slice(3) : qDigits;
+    const memberDigits = (member.phone || "").replace(/\D/g, "");
+    const memberDigitsNoPrefix = memberDigits.startsWith("221")
+      ? memberDigits.slice(3)
+      : memberDigits;
+
+    const digitMatch =
+      qDigits.length > 0 &&
+      (memberDigits.includes(qDigits) ||
+        (qDigitsNoPrefix.length > 0 &&
+          memberDigitsNoPrefix.includes(qDigitsNoPrefix)));
+
+    return nameMatch || emailMatch || rawPhoneMatch || digitMatch;
+  });
+
   // Filtrage commandes Admin
   const filterTabs = [
     "Toutes",
     "Nouvelle",
     "Confirmée",
-    "En préparation",
     "En route",
     "Livrée",
     "Annulée",
@@ -825,9 +870,6 @@ export function AdminWorkspace({
                   nextLabel = "Confirmer la commande";
                   NextIcon = ClipboardCheck;
                 } else if (status === "Confirmée") {
-                  nextLabel = "Passer en préparation";
-                  NextIcon = PackageCheck;
-                } else if (status === "En préparation") {
                   nextLabel = "Passer En route";
                   NextIcon = Navigation;
                 } else if (status === "En route") {
@@ -863,11 +905,6 @@ export function AdminWorkspace({
                           Confirmée
                         </span>
                       )}
-                      {status === "En préparation" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
-                          En préparation
-                        </span>
-                      )}
                       {status === "En route" && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                           En route
@@ -887,7 +924,7 @@ export function AdminWorkspace({
 
                     {/* Barre de progression cycle de vie */}
                     {status !== "Annulée" && (
-                      <div className="grid grid-cols-5 gap-1">
+                      <div className="grid grid-cols-4 gap-1">
                         {LIFECYCLE_STEPS.map((step, idx) => {
                           const isDone = idx <= stepIdx;
                           const isCurrent = idx === stepIdx;
@@ -2104,7 +2141,17 @@ export function AdminWorkspace({
                 e.preventDefault();
                 setCreateMemberError(null);
                 setCreateMemberSuccess(null);
-                if (!newMemberName.trim() || !newMemberPhone.trim()) return;
+                if (!newMemberName.trim()) return;
+                const phoneCheck = validatePhoneNumber(
+                  newMemberPhoneCountry,
+                  newMemberPhone
+                );
+                if (!phoneCheck.valid) {
+                  setCreateMemberError(
+                    phoneCheck.error || "Numéro de téléphone invalide."
+                  );
+                  return;
+                }
                 if (!newMemberEmail.trim()) {
                   setCreateMemberError("L'adresse e-mail est obligatoire pour créer le compte.");
                   return;
@@ -2116,7 +2163,7 @@ export function AdminWorkspace({
                 const newMember: TeamMember = {
                   id: `usr-${Date.now()}`,
                   name: newMemberName.trim(),
-                  phone: newMemberPhone.trim(),
+                  phone: phoneCheck.formattedFull,
                   email: newMemberEmail.trim(),
                   role: newMemberRole,
                   city: "Dakar",
@@ -2157,7 +2204,8 @@ export function AdminWorkspace({
                 );
                 setTimeout(() => setCreateMemberSuccess(null), 6000);
                 setNewMemberName("");
-                setNewMemberPhone("+221 ");
+                setNewMemberPhoneCountry("SN");
+                setNewMemberPhone("");
                 setNewMemberEmail("");
                 setNewMemberPassword("");
                 setShowNewMemberPassword(false);
@@ -2191,19 +2239,14 @@ export function AdminWorkspace({
                   />
                 </div>
 
-                <div>
-                  <label className="font-bold text-nuit block mb-1">
-                    Téléphone (+221) <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={newMemberPhone}
-                    onChange={(e) => setNewMemberPhone(e.target.value)}
-                    placeholder="+221 77 123 45 67"
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
-                  />
-                </div>
+                <PhoneInput
+                  label="Téléphone"
+                  countryCode={newMemberPhoneCountry}
+                  onCountryChange={setNewMemberPhoneCountry}
+                  localNumber={newMemberPhone}
+                  onLocalNumberChange={setNewMemberPhone}
+                  required
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2414,9 +2457,90 @@ export function AdminWorkspace({
             </form>
           )}
 
-          {/* Liste des membres avec permissions & suspension temporaire sans perte d'historique */}
-          <div className="space-y-3">
-            {team.map((member) => (
+          {/* Panneau repliable des membres inscrits (masqué par défaut) */}
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-2xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowTeamList((prev) => !prev)}
+              aria-expanded={showTeamList}
+              className="w-full p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors text-left"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-nuit text-menthe flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-extrabold font-display text-nuit block truncate">
+                    {showTeamList
+                      ? `Masquer les membres inscrits (${team.length})`
+                      : `Voir les membres inscrits (${team.length})`}
+                  </span>
+                  <span className="text-[11px] text-nuit-400 block">
+                    {pendingUsersCount > 0
+                      ? `${pendingUsersCount} demande(s) en attente de validation`
+                      : "Rechercher par nom, téléphone ou e-mail"}
+                  </span>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-5 h-5 text-nuit-500 shrink-0 transition-transform duration-200 ${
+                  showTeamList ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {showTeamList && (
+              <div className="p-4 pt-3 border-t border-[#F1F5F9] space-y-3 bg-[#F8FAFC]/50">
+                {/* Barre de recherche instantanée (16px anti-zoom) */}
+                <div className="relative">
+                  <Search className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={teamSearchQuery}
+                    onChange={(e) => setTeamSearchQuery(e.target.value)}
+                    placeholder="Rechercher par nom, téléphone ou e-mail..."
+                    className="w-full pl-10 pr-9 py-2.5 bg-white border border-[#E5E7EB] rounded-2xl text-base font-medium text-nuit placeholder:text-nuit-400 focus:outline-none focus:ring-2 focus:ring-menthe"
+                  />
+                  {teamSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setTeamSearchQuery("")}
+                      aria-label="Effacer la recherche"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-nuit-400 hover:text-nuit"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 5 filtres rapides horizontaux : Tous, Simple, Pro, Pro+, Livreur */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {(["Tous", "Simple", "Pro", "Pro+", "Livreur"] as const).map(
+                    (filterItem) => (
+                      <button
+                        key={filterItem}
+                        type="button"
+                        onClick={() => setTeamQuickFilter(filterItem)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors shrink-0 ${
+                          teamQuickFilter === filterItem
+                            ? "bg-nuit text-menthe shadow-2xs"
+                            : "bg-white text-nuit-500 border border-[#E5E7EB] hover:text-nuit"
+                        }`}
+                      >
+                        {filterItem}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {/* Liste filtrée des membres */}
+                {filteredTeam.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-white border border-[#E5E7EB] text-center text-xs text-nuit-400">
+                    Aucun membre ne correspond à votre recherche ou au filtre « {teamQuickFilter} ».
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredTeam.map((member) => (
               <div
                 key={member.id}
                 className={`bg-white rounded-2xl p-4 border shadow-2xs space-y-3 transition-colors ${
@@ -2798,6 +2922,10 @@ export function AdminWorkspace({
                 })()}
               </div>
             ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Sélecteur rapide d'espace (incluant Admin Ops sans finances) */}

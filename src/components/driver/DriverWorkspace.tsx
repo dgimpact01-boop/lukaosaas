@@ -55,7 +55,6 @@ const CANCELLATION_REASONS = [
 const LIFECYCLE_STEPS = [
   { key: "Nouvelle", short: "Nouvelle" },
   { key: "Confirmée", short: "Confirmée" },
-  { key: "En préparation", short: "Prépa." },
   { key: "En route", short: "En route" },
   { key: "Livrée", short: "Livrée" },
 ] as const;
@@ -70,6 +69,7 @@ const SUPPORT_EMAIL = "lukaoacademy@gmail.com";
 
 function normalizeStatus(status: Order["deliveryStatus"]): string {
   if (status === "Non expédié") return "Nouvelle";
+  if (status === "En préparation") return "Confirmée";
   if (status === "Livré") return "Livrée";
   if (status === "En cours") return "En route";
   if (status === "Annulé") return "Annulée";
@@ -151,11 +151,6 @@ export function DriverWorkspace({
       });
     } else if (current === "Confirmée") {
       onUpdateOrder(order.id, {
-        deliveryStatus: "En préparation",
-        statusKey: "preparation",
-      });
-    } else if (current === "En préparation") {
-      onUpdateOrder(order.id, {
         deliveryStatus: "En route",
         statusKey: "en_route",
       });
@@ -232,7 +227,6 @@ export function DriverWorkspace({
     "Toutes",
     "Nouvelle",
     "Confirmée",
-    "En préparation",
     "En route",
     "Livrée",
     "Annulée",
@@ -407,9 +401,6 @@ export function DriverWorkspace({
                   nextActionLabel = "Confirmer la commande";
                   NextActionIcon = ClipboardCheck;
                 } else if (status === "Confirmée") {
-                  nextActionLabel = "Passer en préparation";
-                  NextActionIcon = PackageCheck;
-                } else if (status === "En préparation") {
                   nextActionLabel = "Démarrer — En route";
                   NextActionIcon = Navigation;
                 } else if (status === "En route") {
@@ -447,11 +438,6 @@ export function DriverWorkspace({
                           Confirmée
                         </span>
                       )}
-                      {status === "En préparation" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
-                          En préparation
-                        </span>
-                      )}
                       {status === "En route" && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                           En route
@@ -471,7 +457,7 @@ export function DriverWorkspace({
 
                     {/* Barre de progression du cycle de vie (si non annulée) */}
                     {status !== "Annulée" && (
-                      <div className="grid grid-cols-5 gap-1 pt-0.5">
+                      <div className="grid grid-cols-4 gap-1 pt-0.5">
                         {LIFECYCLE_STEPS.map((step, idx) => {
                           const isDone = idx <= currentStepIndex;
                           const isCurrent = idx === currentStepIndex;

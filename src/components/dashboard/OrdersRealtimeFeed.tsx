@@ -27,7 +27,6 @@ export function OrdersRealtimeFeed({
     "Toutes",
     "Nouvelle",
     "Confirmée",
-    "En préparation",
     "En route",
     "Livrée",
     "Annulée",
@@ -42,8 +41,13 @@ export function OrdersRealtimeFeed({
     ) {
       return false;
     }
-    if (activeFilter === "Confirmée" && order.deliveryStatus !== "Confirmée") return false;
-    if (activeFilter === "En préparation" && order.deliveryStatus !== "En préparation") return false;
+    if (
+      activeFilter === "Confirmée" &&
+      order.deliveryStatus !== "Confirmée" &&
+      order.deliveryStatus !== "En préparation"
+    ) {
+      return false;
+    }
     if (activeFilter === "En route" && order.deliveryStatus !== "En route") return false;
     if (
       activeFilter === "Livrée" &&
@@ -158,14 +162,10 @@ export function OrdersRealtimeFeed({
                       Nouvelle
                     </span>
                   )}
-                  {order.deliveryStatus === "Confirmée" && (
+                  {(order.deliveryStatus === "Confirmée" ||
+                    order.deliveryStatus === "En préparation") && (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
                       Confirmée
-                    </span>
-                  )}
-                  {order.deliveryStatus === "En préparation" && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                      En préparation
                     </span>
                   )}
                   {(order.deliveryStatus === "En route" ||

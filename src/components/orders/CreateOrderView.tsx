@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Order, PaymentMethod, Product, VendorTier } from "@/types";
 import { formatFCFA } from "@/lib/format/money";
+import { PhoneInput, validatePhoneNumber } from "@/components/ui/PhoneInput";
 
 interface CreateOrderViewProps {
   products: Product[];
@@ -54,6 +55,7 @@ export function CreateOrderView({
 
   // 1. Informations du client
   const [customerName, setCustomerName] = useState("");
+  const [customerPhoneCountry, setCustomerPhoneCountry] = useState("SN");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryArea, setDeliveryArea] = useState<"dakar" | "regions">("dakar");
   const [cityOrDistrict, setCityOrDistrict] = useState("");
@@ -150,8 +152,9 @@ export function CreateOrderView({
       setErrorMsg("Veuillez renseigner le nom complet du client.");
       return;
     }
-    if (!customerPhone.trim() || customerPhone.replace(/\s/g, "").length < 7) {
-      setErrorMsg("Veuillez saisir un numéro de téléphone sénégalais valide (+221).");
+    const phoneCheck = validatePhoneNumber(customerPhoneCountry, customerPhone);
+    if (!phoneCheck.valid) {
+      setErrorMsg(phoneCheck.error || "Veuillez saisir un numéro de téléphone valide.");
       return;
     }
     if (deliveryArea === "dakar" && !cityOrDistrict.trim()) {
@@ -176,7 +179,7 @@ export function CreateOrderView({
       id: orderId,
       date: new Date().toISOString(),
       customerName: customerName.trim(),
-      customerPhone: `+221 ${customerPhone.trim()}`,
+      customerPhone: phoneCheck.formattedFull,
       zone: zoneLabel,
       landmark: landmark.trim() || undefined,
       articles: [
@@ -278,25 +281,18 @@ export function CreateOrderView({
           />
         </div>
 
-        {/* Téléphone Sénégal (+221) */}
-        <div>
-          <label className="text-xs font-bold text-nuit block mb-1.5">
-            Téléphone (Sénégal) <span className="text-red-500">*</span>
-          </label>
-          <div className="flex items-stretch rounded-xl border border-[#E5E7EB] overflow-hidden bg-[#F8FAFC] focus-within:ring-2 focus-within:ring-menthe focus-within:bg-white transition-colors">
-            <span className="px-3.5 flex items-center justify-center bg-[#F1F5F9] border-r border-[#E5E7EB] text-xs sm:text-sm font-extrabold text-nuit select-none">
-              +221
-            </span>
-            <input
-              type="tel"
-              required
-              placeholder="77 123 45 67"
-              value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
-              className="flex-1 px-3.5 py-2.5 bg-transparent text-xs sm:text-sm font-medium text-nuit placeholder:text-nuit-400 focus:outline-none"
-            />
-          </div>
-        </div>
+        {/* Téléphone international avec indicatif pays (+221 Sénégal par défaut) */}
+        <PhoneInput
+          label="Téléphone du client"
+          countryCode={customerPhoneCountry}
+          onCountryChange={setCustomerPhoneCountry}
+          localNumber={customerPhone}
+          onLocalNumberChange={(val) => {
+            setCustomerPhone(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
+          required
+        />
 
         {/* Zone de livraison : Dakar (Gratuit) vs Régions (+2 000 FCFA) */}
         <div>
@@ -434,17 +430,17 @@ export function CreateOrderView({
           </select>
         </div>
 
-        {/* Encadré Prix conseillé & Plancher minimum */}
-        <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] grid grid-cols-2 gap-3 text-xs">
-          <div>
-            <span className="text-nuit-500 block">Prix conseillé :</span>
-            <strong className="text-sm font-extrabold text-nuit font-display">
+        {/* Encadré Prix conseillé & Prix minimum alignés sur la même ligne sur mobile */}
+        <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] grid grid-cols-2 items-end gap-3 text-xs">
+          <div className="min-w-0">
+            <span className="text-nuit-500 block whitespace-nowrap">Prix conseillé :</span>
+            <strong className="text-sm font-extrabold text-nuit font-display block mt-0.5 whitespace-nowrap tabular-nums">
               {formatFCFA(recommendedPrice)}
             </strong>
           </div>
-          <div className="border-l border-[#E2E8F0] pl-3">
-            <span className="text-nuit-500 block">Prix minimum (plancher) :</span>
-            <strong className="text-sm font-extrabold text-red-600 font-display">
+          <div className="border-l border-[#E2E8F0] pl-3 min-w-0">
+            <span className="text-nuit-500 block whitespace-nowrap">Prix minimum :</span>
+            <strong className="text-sm font-extrabold text-red-600 font-display block mt-0.5 whitespace-nowrap tabular-nums">
               {formatFCFA(floorPrice)}
             </strong>
           </div>

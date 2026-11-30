@@ -12,15 +12,24 @@ import {
   ExternalLink,
 } from "lucide-react";
 
-import { TeamMember } from "@/types";
+import { ReferralBonus, TeamMember } from "@/types";
+import { ReferralCard } from "@/components/vendor/ReferralCard";
 
 interface ProfileViewProps {
   profile?: TeamMember | null;
+  referralsCount?: number;
+  proReferralsCount?: number;
+  referralBonuses?: ReferralBonus[];
 }
 
 const SUPPORT_EMAIL = "lukaoacademy@gmail.com";
 
-export function ProfileView({ profile }: ProfileViewProps) {
+export function ProfileView({
+  profile,
+  referralsCount = 0,
+  proReferralsCount = 0,
+  referralBonuses = [],
+}: ProfileViewProps) {
   const displayName = profile?.name || "Vendeur Lukao.SN";
   const displayPhone = profile?.phone || "+221 ";
   const displayCity = profile?.city || "Dakar, Sénégal";
@@ -100,6 +109,14 @@ export function ProfileView({ profile }: ProfileViewProps) {
           </p>
         </div>
       </div>
+
+      {/* 1b. Carte Parrainage Vendeur (+1 000 FCFA à l'activation Pro) */}
+      <ReferralCard
+        referralCode={profile?.referralCode}
+        referralsCount={referralsCount}
+        proReferralsCount={proReferralsCount}
+        bonuses={referralBonuses}
+      />
 
       {/* 2. Bloc Compte Mobile Money (Versements) */}
       <form

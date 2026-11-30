@@ -19,7 +19,6 @@ import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { UpgradeToProModal } from "@/components/vendor/UpgradeToProModal";
-import { ReferralCard } from "@/components/vendor/ReferralCard";
 import {
   AdminPermissions,
   AppNotification,
@@ -807,12 +806,6 @@ export default function DashboardPage() {
                     pendingAmount={vendorPendingAmount}
                     vendorTier={currentVendorTier}
                   />
-                  <ReferralCard
-                    referralCode={currentProfile?.referralCode}
-                    referralsCount={referralsCount}
-                    proReferralsCount={proReferralsCount}
-                    bonuses={referralBonuses}
-                  />
                   <OrdersRealtimeFeed
                     orders={periodOrders}
                     onSelectOrder={setSelectedOrder}
@@ -859,7 +852,12 @@ export default function DashboardPage() {
               )}
 
               {(currentTab === "settings" || currentTab === "profile") && (
-                <ProfileView profile={currentProfile} />
+                <ProfileView
+                  profile={currentProfile}
+                  referralsCount={referralsCount}
+                  proReferralsCount={proReferralsCount}
+                  referralBonuses={referralBonuses}
+                />
               )}
             </>
           )}

@@ -80,23 +80,31 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
 export function DeliveryBadge({ status }: { status: string }) {
   switch (status) {
     case "Livré":
+    case "Livrée":
       return (
         <Badge variant="success" dot>
-          Livré
+          Livrée
         </Badge>
       );
     case "En cours":
     case "En route":
       return (
         <Badge variant="info" dot>
-          En cours
+          En route
+        </Badge>
+      );
+    case "Confirmée":
+    case "En préparation":
+      return (
+        <Badge variant="info" dot>
+          Confirmée
         </Badge>
       );
     case "Non expédié":
     case "Nouvelle":
       return (
         <Badge variant="neutral" dot>
-          Non expédié
+          Nouvelle
         </Badge>
       );
     case "Reporté":
@@ -106,9 +114,10 @@ export function DeliveryBadge({ status }: { status: string }) {
         </Badge>
       );
     case "Annulé":
+    case "Annulée":
       return (
         <Badge variant="danger" dot>
-          Annulé
+          Annulée
         </Badge>
       );
     default:

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/layout/Logo";
+import { PhoneInput, validatePhoneNumber } from "@/components/ui/PhoneInput";
 
 interface AuthGateProps {
   suspendedProfileName?: string | null;
@@ -56,7 +57,8 @@ export function AuthGate({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
   const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("+221 ");
+  const [phoneCountry, setPhoneCountry] = useState("SN");
+  const [phoneLocal, setPhoneLocal] = useState("");
   const [savedReferralCode, setSavedReferralCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -212,8 +214,9 @@ export function AuthGate({
       setErrorMsg("Veuillez saisir votre nom complet.");
       return;
     }
-    if (!phone.trim() || phone.trim().length < 8) {
-      setErrorMsg("Veuillez saisir un numéro de téléphone valide (+221).");
+    const phoneCheck = validatePhoneNumber(phoneCountry, phoneLocal);
+    if (!phoneCheck.valid) {
+      setErrorMsg(phoneCheck.error || "Numéro de téléphone invalide.");
       return;
     }
     if (password.length < 6) {
@@ -237,7 +240,7 @@ export function AuthGate({
           emailRedirectTo,
           data: {
             name: fullName.trim(),
-            phone: phone.trim(),
+            phone: phoneCheck.formattedFull,
             ...(savedReferralCode ? { referral_code: savedReferralCode } : {}),
           },
         },
@@ -535,22 +538,14 @@ export function AuthGate({
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-nuit">
-                  Numéro de téléphone
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+221 77 000 00 00"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
-                  />
-                </div>
-              </div>
+              <PhoneInput
+                label="Numéro de téléphone"
+                countryCode={phoneCountry}
+                onCountryChange={setPhoneCountry}
+                localNumber={phoneLocal}
+                onLocalNumberChange={setPhoneLocal}
+                required
+              />
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-nuit">

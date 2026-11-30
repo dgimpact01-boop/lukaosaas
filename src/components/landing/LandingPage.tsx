@@ -494,7 +494,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               {
                 icon: Clock,
                 title: "Suivi étape par étape",
-                desc: "Suivez chaque colis en temps réel : Nouvelle → Confirmée → En préparation → En route → Livrée (ou Annulée avec motif et note précise).",
+                desc: "Suivez chaque colis en temps réel : Nouvelle → Confirmée → En route → Livrée (ou Annulée avec motif et note précise).",
               },
               {
                 icon: Truck,
