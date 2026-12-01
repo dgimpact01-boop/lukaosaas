@@ -182,7 +182,7 @@ export function MarketingKitModal({
       const cleanName =
         product.videoLabel && product.videoLabel.includes(".")
           ? product.videoLabel
-          : `${product.name.toLowerCase().replace(/\s+/g, "-")}-demo-15s.mp4`;
+          : `${product.name.toLowerCase().replace(/\s+/g, "-")}-video.mp4`;
       link.download = cleanName;
       document.body.appendChild(link);
       link.click();
@@ -317,7 +317,7 @@ export function MarketingKitModal({
                   <Film className="w-4 h-4 text-menthe-700 shrink-0" />
                   <div className="min-w-0">
                     <span className="font-extrabold text-nuit text-xs block leading-tight">
-                      Vidéo Démo ({product.videoDuration || "15s"})
+                      Vidéo produit ({product.videoDuration || "max 2 min"})
                     </span>
                     <span className="text-[10px] text-nuit-400 block truncate">
                       {product.videoUrl
@@ -436,7 +436,7 @@ export function MarketingKitModal({
                       <Play className="w-5 h-5 fill-menthe ml-0.5" />
                     </div>
                     <p className="text-xs font-bold text-white">
-                      Vidéo Démo 15s (Format 9:16 Statut WhatsApp)
+                      Vidéo produit (max 2 min — Format Statut WhatsApp)
                     </p>
                     <p className="text-[11px] text-nuit-300 max-w-xs">
                       Importez une vidéo MP4 depuis l&apos;Espace Admin → Catalogue pour la lire ici avec le son dans son format d&apos;origine.

@@ -265,6 +265,9 @@ export function AdminWorkspace({
   const [editVideoUrl, setEditVideoUrl] = useState<string>("");
   const [editVideoMime, setEditVideoMime] = useState<string>("video/mp4");
   const [editVideoLabel, setEditVideoLabel] = useState<string>("");
+  const [editVideoDuration, setEditVideoDuration] = useState<string>("");
+  const [editVideoError, setEditVideoError] = useState<string | null>(null);
+  const [editVideoUploading, setEditVideoUploading] = useState<boolean>(false);
   const [editPitchText, setEditPitchText] = useState<string>("");
 
   const [showAddProduct, setShowAddProduct] = useState(false);
@@ -281,8 +284,11 @@ export function AdminWorkspace({
   const [newProdVideoUrl, setNewProdVideoUrl] = useState<string>("");
   const [newProdVideoMime, setNewProdVideoMime] = useState<string>("video/mp4");
   const [newProdVideoLabel, setNewProdVideoLabel] = useState<string>(
-    "Format Statut WhatsApp (15s)"
+    "Vidéo produit (max 2 min)"
   );
+  const [newProdVideoDuration, setNewProdVideoDuration] = useState<string>("");
+  const [newProdVideoError, setNewProdVideoError] = useState<string | null>(null);
+  const [newProdVideoUploading, setNewProdVideoUploading] = useState<boolean>(false);
   const [newProdPitchText, setNewProdPitchText] = useState<string>("");
 
   // Versements vendeurs (100% calculés sur les vraies commandes Supabase — 0 FCFA par défaut)
@@ -447,22 +453,99 @@ export function AdminWorkspace({
     return fallbacks[Math.floor(Math.random() * fallbacks.length)];
   };
 
+  const MAX_VIDEO_DURATION_SECONDS = 120; // 2 minutes maximum
+  const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo maximum
+
+  const formatVideoDuration = (seconds: number): string => {
+    const total = Math.max(1, Math.round(seconds));
+    if (total < 60) return `${total}s`;
+    const mins = Math.floor(total / 60);
+    const rem = total % 60;
+    return rem > 0 ? `${mins} min ${rem}s` : `${mins} min`;
+  };
+
+  const readVideoDuration = (file: File): Promise<number | null> =>
+    new Promise((resolve) => {
+      const objectUrl = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      let settled = false;
+      const done = (val: number | null) => {
+        if (settled) return;
+        settled = true;
+        URL.revokeObjectURL(objectUrl);
+        resolve(val);
+      };
+      const timer = setTimeout(() => done(null), 5000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        done(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null);
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        done(null);
+      };
+      video.src = objectUrl;
+    });
+
   const handleVideoFileChange = async (
     file: File | undefined,
     mode: "new" | "edit"
   ) => {
     if (!file) return;
+    if (mode === "new") setNewProdVideoError(null);
+    else setEditVideoError(null);
+
+    if (file.size > MAX_VIDEO_SIZE_BYTES) {
+      const msg = "La vidéo dépasse la taille maximale autorisée de 50 Mo.";
+      if (mode === "new") setNewProdVideoError(msg);
+      else setEditVideoError(msg);
+      return;
+    }
+
+    const detectedSeconds = await readVideoDuration(file);
+    if (
+      detectedSeconds !== null &&
+      detectedSeconds > MAX_VIDEO_DURATION_SECONDS + 0.5
+    ) {
+      const msg = `Vidéo trop longue (${formatVideoDuration(detectedSeconds)}). Durée maximale autorisée : 2 minutes (120s).`;
+      if (mode === "new") setNewProdVideoError(msg);
+      else setEditVideoError(msg);
+      return;
+    }
+
+    const formattedDuration =
+      detectedSeconds !== null ? formatVideoDuration(detectedSeconds) : "";
+    const localPreviewUrl = URL.createObjectURL(file);
+    const localMime = file.type || "video/mp4";
+
+    // Aperçu immédiat dans le formulaire avant même la fin du téléversement
+    if (mode === "new") {
+      setNewProdVideoUrl(localPreviewUrl);
+      setNewProdVideoMime(localMime);
+      setNewProdVideoLabel(file.name);
+      setNewProdVideoDuration(formattedDuration);
+      setNewProdVideoUploading(true);
+    } else {
+      setEditVideoUrl(localPreviewUrl);
+      setEditVideoMime(localMime);
+      setEditVideoLabel(file.name);
+      setEditVideoDuration(formattedDuration);
+      setEditVideoUploading(true);
+    }
+
     const uploaded = await uploadMarketingMedia(file, "videos");
-    const finalUrl = uploaded?.publicUrl || URL.createObjectURL(file);
-    const mime = uploaded?.mimeType || file.type || "video/mp4";
+    const finalUrl = uploaded?.publicUrl || localPreviewUrl;
+    const mime = uploaded?.mimeType || localMime;
+
     if (mode === "new") {
       setNewProdVideoUrl(finalUrl);
       setNewProdVideoMime(mime);
-      setNewProdVideoLabel(file.name);
+      setNewProdVideoUploading(false);
     } else {
       setEditVideoUrl(finalUrl);
       setEditVideoMime(mime);
-      setEditVideoLabel(file.name);
+      setEditVideoUploading(false);
     }
   };
 
@@ -480,7 +563,10 @@ export function AdminWorkspace({
     ]);
     setEditVideoUrl(prod.videoUrl || "");
     setEditVideoMime(prod.videoMimeType || "video/mp4");
-    setEditVideoLabel(prod.videoLabel || prod.videoFormat || "Format Statut WhatsApp (15s)");
+    setEditVideoLabel(prod.videoLabel || prod.videoFormat || "Vidéo produit (max 2 min)");
+    setEditVideoDuration(prod.videoUrl ? (prod.videoDuration || "") : "");
+    setEditVideoError(null);
+    setEditVideoUploading(false);
     setEditPitchText(prod.pitchText || "");
   };
 
@@ -492,6 +578,7 @@ export function AdminWorkspace({
     const safeStock = Math.max(0, editStock);
     const cleanedPhotos = editPhotos.filter(Boolean);
     const chosenProfile = pickProfilePhoto(editPhotos);
+    const hasVideo = Boolean(editVideoUrl);
     onUpdateProduct(prodId, {
       recommendedPrice: safeRec,
       floorPrice: safeFloor,
@@ -503,9 +590,10 @@ export function AdminWorkspace({
       photos: editPhotos,
       profilePhoto: chosenProfile,
       photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 3,
-      videoUrl: editVideoUrl || undefined,
-      videoMimeType: editVideoMime || "video/mp4",
-      videoLabel: editVideoLabel.trim() || "Format Statut WhatsApp (15s)",
+      videoUrl: hasVideo ? editVideoUrl : undefined,
+      videoMimeType: hasVideo ? (editVideoMime || "video/mp4") : undefined,
+      videoDuration: hasVideo ? (editVideoDuration || "max 2 min") : "",
+      videoLabel: hasVideo ? (editVideoLabel.trim() || "Vidéo produit (max 2 min)") : "",
       pitchText: editPitchText.trim(),
     });
     setEditingProdId(null);
@@ -556,11 +644,13 @@ export function AdminWorkspace({
       photos: newProdPhotos,
       profilePhoto: chosenProfile,
       photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 3,
-      videoDuration: "15s",
+      videoDuration: newProdVideoUrl ? (newProdVideoDuration || "max 2 min") : "",
       videoFormat: "Format Statut WhatsApp",
       videoUrl: newProdVideoUrl || undefined,
-      videoMimeType: newProdVideoMime || "video/mp4",
-      videoLabel: newProdVideoLabel.trim() || "Format Statut WhatsApp (15s)",
+      videoMimeType: newProdVideoUrl ? (newProdVideoMime || "video/mp4") : undefined,
+      videoLabel: newProdVideoUrl
+        ? (newProdVideoLabel.trim() || "Vidéo produit (max 2 min)")
+        : "",
       pitchText: newProdPitchText.trim() || defaultPitch,
     };
     onAddProduct(newProd);
@@ -569,7 +659,10 @@ export function AdminWorkspace({
     setNewProdPhotos(["", "", ""]);
     setNewProdVideoUrl("");
     setNewProdVideoMime("video/mp4");
-    setNewProdVideoLabel("Format Statut WhatsApp (15s)");
+    setNewProdVideoLabel("Vidéo produit (max 2 min)");
+    setNewProdVideoDuration("");
+    setNewProdVideoError(null);
+    setNewProdVideoUploading(false);
     setNewProdPitchText("");
     setShowAddProduct(false);
   };
@@ -1393,7 +1486,7 @@ export function AdminWorkspace({
                     <span>Médias Marketing (Kit Vendeur WhatsApp)</span>
                   </span>
                   <span className="text-[10px] font-bold text-menthe-700">
-                    3 Photos HD + 1 Vidéo 15s
+                    3 Photos HD + 1 Vidéo (max 2 min)
                   </span>
                 </div>
 
@@ -1449,19 +1542,74 @@ export function AdminWorkspace({
                   </div>
                 </div>
 
-                {/* 1 Vidéo Démo (15s) */}
-                <div>
-                  <label className="text-[11px] font-bold text-nuit block mb-1">
-                    1 Vidéo Démo (15s — Statut WhatsApp / pub)
+                {/* 1 Vidéo produit (max 2 min) */}
+                <div className="space-y-2">
+                  <label className="text-[11px] font-bold text-nuit block">
+                    1 Vidéo produit (max 2 min — 50 Mo max)
                   </label>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 px-3 py-2 rounded-xl border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2 transition-colors">
+
+                  {newProdVideoUrl ? (
+                    <div className="rounded-xl border border-menthe bg-white p-2 space-y-2">
+                      <div className="relative rounded-lg overflow-hidden bg-black">
+                        <video
+                          key={newProdVideoUrl}
+                          src={newProdVideoUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full max-h-56 rounded-lg bg-black object-contain"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewProdVideoUrl("");
+                            setNewProdVideoMime("video/mp4");
+                            setNewProdVideoLabel("Vidéo produit (max 2 min)");
+                            setNewProdVideoDuration("");
+                            setNewProdVideoError(null);
+                          }}
+                          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-nuit/85 hover:bg-red-600 text-white flex items-center justify-center shadow-md border border-white/25 transition-colors"
+                          aria-label="Supprimer la vidéo"
+                          title="Supprimer la vidéo"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-nuit truncate min-w-0">
+                          <Film className="w-3.5 h-3.5 text-menthe-700 shrink-0" />
+                          <span className="truncate">{newProdVideoLabel}</span>
+                          {newProdVideoDuration && (
+                            <span className="px-1.5 py-0.5 rounded bg-menthe-50 text-menthe-700 border border-menthe/30 text-[10px] font-bold shrink-0">
+                              {newProdVideoDuration}
+                            </span>
+                          )}
+                          {newProdVideoUploading && (
+                            <span className="text-[10px] text-nuit-400 shrink-0">
+                              Envoi...
+                            </span>
+                          )}
+                        </span>
+                        <label className="text-[10px] font-bold text-menthe-700 hover:underline cursor-pointer shrink-0">
+                          Remplacer
+                          <input
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              handleVideoFileChange(e.target.files?.[0], "new");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="w-full px-3 py-2.5 rounded-xl border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2 transition-colors">
                       <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-nuit">
                         <Film className="w-4 h-4 text-menthe-700 shrink-0" />
                         <span className="truncate">
-                          {newProdVideoUrl
-                            ? `✓ ${newProdVideoLabel}`
-                            : "Importer une vidéo démo (15s)"}
+                          Importer une vidéo produit (max 2 min)
                         </span>
                       </span>
                       <span className="text-[10px] font-bold text-menthe-700 shrink-0">
@@ -1471,25 +1619,19 @@ export function AdminWorkspace({
                         type="file"
                         accept="video/*"
                         className="hidden"
-                        onChange={(e) =>
-                          handleVideoFileChange(e.target.files?.[0], "new")
-                        }
+                        onChange={(e) => {
+                          handleVideoFileChange(e.target.files?.[0], "new");
+                          e.target.value = "";
+                        }}
                       />
                     </label>
-                    {newProdVideoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewProdVideoUrl("");
-                          setNewProdVideoLabel("Format Statut WhatsApp (15s)");
-                        }}
-                        className="p-2 rounded-xl border border-[#E5E7EB] bg-white text-nuit-500 hover:text-red-600"
-                        aria-label="Retirer la vidéo"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  )}
+
+                  {newProdVideoError && (
+                    <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                      {newProdVideoError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Texte d'accroche / statut WhatsApp */}
@@ -1517,9 +1659,10 @@ export function AdminWorkspace({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-nuit text-white font-bold"
+                  disabled={newProdVideoUploading}
+                  className="px-4 py-2 rounded-xl bg-nuit text-white font-bold disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Enregistrer le produit
+                  {newProdVideoUploading ? "Téléversement vidéo..." : "Enregistrer le produit"}
                 </button>
               </div>
             </form>
@@ -1661,11 +1804,11 @@ export function AdminWorkspace({
                         </div>
                       </div>
 
-                      {/* Édition Médias Marketing (3 Photos HD + 1 Vidéo 15s + Texte WhatsApp) */}
+                      {/* Édition Médias Marketing (3 Photos HD + 1 Vidéo produit max 2 min + Texte WhatsApp) */}
                       <div className="pt-2 border-t border-[#E5E7EB] space-y-2.5">
                         <span className="text-[11px] font-extrabold text-nuit flex items-center gap-1.5">
                           <ImageIcon className="w-3.5 h-3.5 text-menthe-700" />
-                          <span>Médias Marketing (3 Photos HD, Vidéo 15s &amp; Texte)</span>
+                          <span>Médias Marketing (3 Photos HD, Vidéo max 2 min &amp; Texte)</span>
                         </span>
 
                         <div className="grid grid-cols-3 gap-2">
@@ -1717,27 +1860,92 @@ export function AdminWorkspace({
                           ))}
                         </div>
 
-                        <label className="w-full px-3 py-2 rounded-lg border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-nuit">
-                            <Film className="w-3.5 h-3.5 text-menthe-700 shrink-0" />
-                            <span className="truncate">
-                              {editVideoUrl
-                                ? `✓ ${editVideoLabel}`
-                                : "Changer la vidéo démo (15s)"}
-                            </span>
-                          </span>
-                          <span className="text-[10px] font-bold text-menthe-700 shrink-0">
-                            Vidéo 15s
-                          </span>
-                          <input
-                            type="file"
-                            accept="video/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleVideoFileChange(e.target.files?.[0], "edit")
-                            }
-                          />
-                        </label>
+                        <div className="space-y-1.5">
+                          {editVideoUrl ? (
+                            <div className="rounded-lg border border-menthe bg-white p-2 space-y-2">
+                              <div className="relative rounded-lg overflow-hidden bg-black">
+                                <video
+                                  key={editVideoUrl}
+                                  src={editVideoUrl}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full max-h-56 rounded-lg bg-black object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditVideoUrl("");
+                                    setEditVideoMime("video/mp4");
+                                    setEditVideoLabel("Vidéo produit (max 2 min)");
+                                    setEditVideoDuration("");
+                                    setEditVideoError(null);
+                                  }}
+                                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-nuit/85 hover:bg-red-600 text-white flex items-center justify-center shadow-md border border-white/25 transition-colors"
+                                  aria-label="Supprimer la vidéo"
+                                  title="Supprimer la vidéo"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 px-1">
+                                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-nuit truncate min-w-0">
+                                  <Film className="w-3.5 h-3.5 text-menthe-700 shrink-0" />
+                                  <span className="truncate">{editVideoLabel || "Vidéo produit"}</span>
+                                  {editVideoDuration && (
+                                    <span className="px-1.5 py-0.5 rounded bg-menthe-50 text-menthe-700 border border-menthe/30 text-[10px] font-bold shrink-0">
+                                      {editVideoDuration}
+                                    </span>
+                                  )}
+                                  {editVideoUploading && (
+                                    <span className="text-[10px] text-nuit-400 shrink-0">
+                                      Envoi...
+                                    </span>
+                                  )}
+                                </span>
+                                <label className="text-[10px] font-bold text-menthe-700 hover:underline cursor-pointer shrink-0">
+                                  Remplacer
+                                  <input
+                                    type="file"
+                                    accept="video/*"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      handleVideoFileChange(e.target.files?.[0], "edit");
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                            </div>
+                          ) : (
+                            <label className="w-full px-3 py-2 rounded-lg border border-dashed border-[#CBD5E1] bg-white hover:border-menthe cursor-pointer flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-nuit">
+                                <Film className="w-3.5 h-3.5 text-menthe-700 shrink-0" />
+                                <span className="truncate">
+                                  Importer une vidéo produit (max 2 min)
+                                </span>
+                              </span>
+                              <span className="text-[10px] font-bold text-menthe-700 shrink-0">
+                                Max 2 min
+                              </span>
+                              <input
+                                type="file"
+                                accept="video/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  handleVideoFileChange(e.target.files?.[0], "edit");
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                          )}
+
+                          {editVideoError && (
+                            <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                              {editVideoError}
+                            </p>
+                          )}
+                        </div>
 
                         <div>
                           <label className="text-[10px] font-bold text-nuit-500 block mb-1">
@@ -1762,10 +1970,11 @@ export function AdminWorkspace({
                         </button>
                         <button
                           type="button"
+                          disabled={editVideoUploading}
                           onClick={() => saveEditProduct(prod.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-menthe text-nuit font-extrabold"
+                          className="px-3.5 py-1.5 rounded-lg bg-menthe text-nuit font-extrabold disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                          Enregistrer
+                          {editVideoUploading ? "Téléversement vidéo..." : "Enregistrer"}
                         </button>
                       </div>
                     </div>
@@ -1808,7 +2017,11 @@ export function AdminWorkspace({
                         </span>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E5E7EB]">
                           <Film className="w-3 h-3 text-nuit" />
-                          Vidéo {prod.videoDuration || "15s"}
+                          {prod.videoUrl
+                            ? prod.videoDuration
+                              ? `Vidéo (${prod.videoDuration})`
+                              : "Vidéo produit"
+                            : "Vidéo (max 2 min)"}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
                           Texte WhatsApp prêt ✓

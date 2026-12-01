@@ -167,7 +167,7 @@ export function mapProductRow(row: ProductRow): Product {
     photosCount: photos.length > 0 ? photos.length : Number(row.photos_count) || 0,
     photos: photos.length > 0 ? photos : undefined,
     profilePhoto: row.profile_photo || photos[0] || undefined,
-    videoDuration: row.video_duration || "15s",
+    videoDuration: row.video_duration || "",
     videoFormat: row.video_format || "Format Statut WhatsApp",
     videoUrl: row.video_url || undefined,
     videoMimeType: row.video_mime_type || undefined,
@@ -493,11 +493,13 @@ export async function updateProductInSupabase(
   if (patch.photos !== undefined) dbPatch.photos = patch.photos;
   if (patch.profilePhoto !== undefined)
     dbPatch.profile_photo = patch.profilePhoto || null;
-  if (patch.videoUrl !== undefined) dbPatch.video_url = patch.videoUrl || null;
-  if (patch.videoMimeType !== undefined)
+  if ("videoUrl" in patch) dbPatch.video_url = patch.videoUrl || null;
+  if ("videoMimeType" in patch)
     dbPatch.video_mime_type = patch.videoMimeType || null;
-  if (patch.videoLabel !== undefined)
+  if ("videoLabel" in patch)
     dbPatch.video_label = patch.videoLabel || null;
+  if ("videoDuration" in patch)
+    dbPatch.video_duration = patch.videoDuration || null;
   if (patch.pitchText !== undefined) dbPatch.pitch_text = patch.pitchText;
 
   const { data, error } = await supabase
