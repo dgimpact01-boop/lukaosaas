@@ -17,9 +17,11 @@ import {
   ChevronRight,
   Maximize2,
   AlertTriangle,
+  Loader2,
 } from "lucide-react";
 import { Product } from "@/types";
 import { formatFCFA } from "@/lib/format/money";
+import { downloadOrSaveMedia } from "@/lib/media/download";
 
 interface MarketingKitModalProps {
   product: Product | null;
@@ -84,6 +86,8 @@ export function MarketingKitModal({
   const [isVideoMuted, setIsVideoMuted] = useState<boolean>(false);
   const [videoPlaybackError, setVideoPlaybackError] = useState<boolean>(false);
   const [downloadFeedback, setDownloadFeedback] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -94,6 +98,8 @@ export function MarketingKitModal({
     setVideoPlaybackError(false);
     setVideoNaturalAspect(9 / 16);
     setVideoRatioLabel("Format d'origine (9:16)");
+    setDownloadError(null);
+    setDownloadingKey(null);
   }, [product?.id, isOpen]);
 
   // Navigation clavier dans la visionneuse photo
@@ -122,23 +128,39 @@ export function MarketingKitModal({
   const uploadedCount = photoSlots.filter(Boolean).length;
 
   const triggerFeedback = (msg: string) => {
+    setDownloadError(null);
     setDownloadFeedback(msg);
-    setTimeout(() => setDownloadFeedback(null), 2800);
+    setTimeout(() => setDownloadFeedback(null), 3200);
   };
 
-  // Téléchargement pleine qualité d'une photo spécifique
-  const handleDownloadPhoto = (index: number, e?: React.MouseEvent) => {
+  // Téléchargement / enregistrement galerie d'une photo spécifique (via blob + Web Share mobile)
+  const handleDownloadPhoto = async (index: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    const key = `photo-${index}`;
+    if (downloadingKey) return;
+
     const src = photoSlots[index];
+    setDownloadError(null);
+
     if (src) {
-      const link = document.createElement("a");
-      link.href = src;
-      const ext = src.startsWith("data:image/jpeg") ? "jpg" : "png";
-      link.download = `${product.name.toLowerCase().replace(/\s+/g, "-")}-photo-hd-${index + 1}.${ext}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      triggerFeedback(`Photo HD ${index + 1} téléchargée en pleine qualité.`);
+      setDownloadingKey(key);
+      try {
+        const baseName = `${product.name.toLowerCase().replace(/\s+/g, "-")}-photo-hd-${index + 1}`;
+        const result = await downloadOrSaveMedia(src, baseName, "image/jpeg");
+        triggerFeedback(
+          result.method === "share"
+            ? `Photo HD ${index + 1} prête à enregistrer dans votre galerie.`
+            : `Photo HD ${index + 1} téléchargée (${result.filename}).`
+        );
+      } catch (err) {
+        setDownloadError(
+          err instanceof Error
+            ? err.message
+            : "Erreur lors du téléchargement de l'image."
+        );
+      } finally {
+        setDownloadingKey(null);
+      }
     } else {
       downloadFallbackImage(product, index);
       triggerFeedback(`Visuel HD ${index + 1} téléchargé en PNG (1080×1080).`);
@@ -174,23 +196,40 @@ export function MarketingKitModal({
     }
   };
 
-  // Téléchargement dédié de la vidéo démo (toujours fonctionnel)
-  const handleDownloadVideo = () => {
+  // Téléchargement / enregistrement galerie dédié de la vidéo produit (via blob + Web Share mobile)
+  const handleDownloadVideo = async () => {
+    if (downloadingKey) return;
+    setDownloadError(null);
+
     if (product.videoUrl) {
-      const link = document.createElement("a");
-      link.href = product.videoUrl;
-      const cleanName =
-        product.videoLabel && product.videoLabel.includes(".")
-          ? product.videoLabel
-          : `${product.name.toLowerCase().replace(/\s+/g, "-")}-video.mp4`;
-      link.download = cleanName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      triggerFeedback("Vidéo démo téléchargée dans son format d'origine.");
+      setDownloadingKey("video");
+      try {
+        const cleanName =
+          product.videoLabel && product.videoLabel.includes(".")
+            ? product.videoLabel
+            : `${product.name.toLowerCase().replace(/\s+/g, "-")}-video.mp4`;
+        const result = await downloadOrSaveMedia(
+          product.videoUrl,
+          cleanName,
+          product.videoMimeType || "video/mp4"
+        );
+        triggerFeedback(
+          result.method === "share"
+            ? "Vidéo prête à enregistrer dans votre galerie."
+            : `Vidéo téléchargée (${result.filename}).`
+        );
+      } catch (err) {
+        setDownloadError(
+          err instanceof Error
+            ? err.message
+            : "Erreur lors du téléchargement de la vidéo."
+        );
+      } finally {
+        setDownloadingKey(null);
+      }
     } else {
       triggerFeedback(
-        "Aucune vidéo importée pour ce produit. Ajoutez une vidéo démo dans Espace Admin → Catalogue."
+        "Aucune vidéo importée pour ce produit. Ajoutez une vidéo dans Espace Admin → Catalogue."
       );
     }
   };
@@ -238,11 +277,17 @@ export function MarketingKitModal({
 
           {/* Contenu scrollable */}
           <div className="p-5 space-y-4 overflow-y-auto text-xs text-nuit">
-            {/* Message feedback téléchargement */}
+            {/* Message feedback / erreur téléchargement */}
             {downloadFeedback && (
               <div className="p-2.5 rounded-xl bg-menthe-50 border border-menthe/40 text-nuit text-[11px] font-bold flex items-center gap-2">
                 <Check className="w-4 h-4 text-menthe-700 shrink-0 stroke-[2.5]" />
                 <span>{downloadFeedback}</span>
+              </div>
+            )}
+            {downloadError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{downloadError}</span>
               </div>
             )}
 
@@ -297,11 +342,21 @@ export function MarketingKitModal({
 
                     <button
                       type="button"
+                      disabled={downloadingKey !== null}
                       onClick={(e) => handleDownloadPhoto(idx, e)}
-                      className="w-full py-1.5 px-2 bg-white hover:bg-menthe-50 border-t border-[#E5E7EB] text-[10px] font-extrabold text-nuit flex items-center justify-center gap-1 transition-colors"
+                      className="w-full py-1.5 px-2 bg-white hover:bg-menthe-50 border-t border-[#E5E7EB] text-[10px] font-extrabold text-nuit flex items-center justify-center gap-1 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <Download className="w-3 h-3 text-menthe-700 stroke-[2.5]" />
-                      <span>Télécharger</span>
+                      {downloadingKey === `photo-${idx}` ? (
+                        <>
+                          <Loader2 className="w-3 h-3 text-menthe-700 animate-spin shrink-0" />
+                          <span className="truncate">Téléchargement...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3 h-3 text-menthe-700 stroke-[2.5] shrink-0" />
+                          <span>Télécharger</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 ))}
@@ -473,11 +528,21 @@ export function MarketingKitModal({
 
                 <button
                   type="button"
+                  disabled={downloadingKey !== null}
                   onClick={handleDownloadVideo}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0 transition-all active:scale-95"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Télécharger la vidéo</span>
+                  {downloadingKey === "video" ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Téléchargement...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>Télécharger la vidéo</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -631,13 +696,30 @@ export function MarketingKitModal({
               ))}
             </div>
 
+            {downloadError && (
+              <div className="w-full p-2.5 rounded-xl bg-red-500/20 border border-red-400/50 text-red-100 text-xs font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
+                <span>{downloadError}</span>
+              </div>
+            )}
+
             <button
               type="button"
+              disabled={downloadingKey !== null}
               onClick={() => handleDownloadPhoto(lightboxIndex)}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-95"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Download className="w-4 h-4 stroke-[2.5]" />
-              <span>Télécharger Photo HD {lightboxIndex + 1} (pleine qualité)</span>
+              {downloadingKey === `photo-${lightboxIndex}` ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Téléchargement...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                  <span>Télécharger Photo HD {lightboxIndex + 1} (pleine qualité)</span>
+                </>
+              )}
             </button>
           </div>
         </div>
