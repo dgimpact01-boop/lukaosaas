@@ -67,8 +67,8 @@ export function CreateOrderView({
     defaultProduct?.id || ""
   );
   const [quantity, setQuantity] = useState<number>(1);
-  const [unitPrice, setUnitPrice] = useState<number>(
-    defaultProduct?.recommendedPrice || 0
+  const [unitPriceInput, setUnitPriceInput] = useState<string>(
+    defaultProduct?.recommendedPrice ? String(defaultProduct.recommendedPrice) : ""
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [observations, setObservations] = useState("");
@@ -83,7 +83,7 @@ export function CreateOrderView({
       const found = availableProducts.find((p) => p.id === initialProductId);
       if (found) {
         setSelectedProductId(found.id);
-        setUnitPrice(found.recommendedPrice);
+        setUnitPriceInput(String(found.recommendedPrice));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,18 +97,24 @@ export function CreateOrderView({
     setSelectedProductId(newId);
     const prod = availableProducts.find((p) => p.id === newId);
     if (prod) {
-      setUnitPrice(prod.recommendedPrice);
+      setUnitPriceInput(String(prod.recommendedPrice));
       setErrorMsg(null);
     }
   };
 
-  // Calculs dynamiques en FCFA (entiers sans centimes)
+  // Calculs dynamiques en FCFA (entiers exacts, ex: 11 900 FCFA, sans pas de 500)
   const safeQuantity = Math.max(1, quantity || 1);
-  const safeUnitPrice = Math.max(0, unitPrice || 0);
+  const parsedUnitPrice = Number(unitPriceInput);
+  const safeUnitPrice =
+    unitPriceInput.trim() !== "" &&
+    Number.isFinite(parsedUnitPrice) &&
+    parsedUnitPrice > 0
+      ? Math.round(parsedUnitPrice)
+      : 0;
   const floorPrice = currentProduct?.floorPrice || 0;
   const recommendedPrice = currentProduct?.recommendedPrice || 0;
 
-  const isBelowFloor = safeUnitPrice < floorPrice;
+  const isBelowFloor = safeUnitPrice <= 0 || safeUnitPrice < floorPrice;
   const subtotal = safeUnitPrice * safeQuantity;
   const deliveryFee = deliveryArea === "dakar" ? 0 : 2000;
   const totalClient = subtotal + deliveryFee;
@@ -163,7 +169,9 @@ export function CreateOrderView({
     }
     if (isBelowFloor) {
       setErrorMsg(
-        `Le prix unitaire (${formatFCFA(safeUnitPrice)}) ne peut pas être inférieur au prix plancher (${formatFCFA(floorPrice)}).`
+        safeUnitPrice <= 0
+          ? `Veuillez saisir un prix unitaire positif (minimum ${formatFCFA(floorPrice)}).`
+          : `Le prix unitaire (${formatFCFA(safeUnitPrice)}) ne peut pas être inférieur au prix minimum (${formatFCFA(floorPrice)}).`
       );
       return;
     }
@@ -469,12 +477,15 @@ export function CreateOrderView({
             </label>
             <input
               type="number"
-              min={0}
-              step={500}
-              required
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(parseInt(e.target.value, 10) || 0)}
-              className={`w-full px-3.5 py-2.5 bg-[#F8FAFC] border rounded-xl text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 ${
+              inputMode="numeric"
+              step="1"
+              value={unitPriceInput}
+              onChange={(e) => {
+                setUnitPriceInput(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder={String(recommendedPrice || floorPrice)}
+              className={`w-full px-3.5 py-2.5 bg-[#F8FAFC] border rounded-xl text-base sm:text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 ${
                 isBelowFloor
                   ? "border-red-400 focus:ring-red-400 text-red-700"
                   : "border-[#E5E7EB] focus:ring-menthe"

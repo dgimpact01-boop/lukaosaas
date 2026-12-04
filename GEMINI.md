@@ -78,7 +78,7 @@ Ce document constitue la référence complète du projet **Lukao** (version prot
   3. `viewFinancesAndCash` : voir les totaux financiers globaux & valider le cash livreur ;
   4. `manageVendorPayouts` : accéder à l'onglet Versements Vendeurs (Wave / Orange Money) ;
   5. `viewTopSellers` : voir le bloc Top 3 Meilleurs Vendeurs et le classement complet avec montants en FCFA.
-- **Cloisonnement financier strict (`admin_ops`)** : un Admin sans permission financière voit le **prix unitaire et le total client individuel en FCFA** sur chaque carte commande pour pouvoir appeler et confirmer avec le client, mais tous les totaux financiers globaux, les commissions, la vérification de cash et l'onglet `Versements Vendeurs` sont totalement masqués.
+- **Cloisonnement financier strict (`admin_ops`)** : un Admin sans permission financière voit le **prix unitaire et le total client individuel en FCFA** sur chaque carte commande pour pouvoir appeler et confirmer avec le client, mais tous les totaux financiers globaux, les commissions, la vérification de cash et l'`Versements Vendeurs` sont totalement masqués.
 
 ### G. Top 3 Meilleurs Vendeurs & Fenêtre classement complet (`TopSellersCard.tsx`)
 - **Carte principale compacte (Top 3)** :
