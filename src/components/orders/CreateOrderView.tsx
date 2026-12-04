@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   Info,
   Clock,
+  Minus,
+  Plus,
 } from "lucide-react";
 import { Order, PaymentMethod, Product, VendorTier } from "@/types";
 import { formatFCFA } from "@/lib/format/money";
@@ -66,7 +68,7 @@ export function CreateOrderView({
   const [selectedProductId, setSelectedProductId] = useState(
     defaultProduct?.id || ""
   );
-  const [quantity, setQuantity] = useState<number>(1);
+  const [quantityInput, setQuantityInput] = useState<string>("1");
   const [unitPriceInput, setUnitPriceInput] = useState<string>(
     defaultProduct?.recommendedPrice ? String(defaultProduct.recommendedPrice) : ""
   );
@@ -84,6 +86,7 @@ export function CreateOrderView({
       if (found) {
         setSelectedProductId(found.id);
         setUnitPriceInput(String(found.recommendedPrice));
+        setQuantityInput("1");
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,17 +96,29 @@ export function CreateOrderView({
     availableProducts.find((p) => p.id === selectedProductId) ||
     availableProducts[0];
 
+  const maxStock = Math.max(1, currentProduct?.stockCount || 50);
+
   const handleProductChange = (newId: string) => {
     setSelectedProductId(newId);
     const prod = availableProducts.find((p) => p.id === newId);
     if (prod) {
       setUnitPriceInput(String(prod.recommendedPrice));
+      const nextMax = Math.max(1, prod.stockCount || 50);
+      setQuantityInput((prev) => {
+        const parsed = parseInt(prev, 10);
+        if (!Number.isFinite(parsed) || parsed < 1) return "1";
+        return String(Math.min(nextMax, parsed));
+      });
       setErrorMsg(null);
     }
   };
 
   // Calculs dynamiques en FCFA (entiers exacts, ex: 11 900 FCFA, sans pas de 500)
-  const safeQuantity = Math.max(1, quantity || 1);
+  const parsedQty = parseInt(quantityInput, 10);
+  const safeQuantity =
+    quantityInput.trim() !== "" && Number.isFinite(parsedQty) && parsedQty >= 1
+      ? Math.min(maxStock, parsedQty)
+      : 1;
   const parsedUnitPrice = Number(unitPriceInput);
   const safeUnitPrice =
     unitPriceInput.trim() !== "" &&
@@ -454,26 +469,66 @@ export function CreateOrderView({
           </div>
         </div>
 
-        {/* Quantité & Prix unitaire vendu au client (modifiable librement) */}
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label className="text-xs font-bold text-nuit block mb-1.5">
+        {/* Quantité (- / +) & Prix unitaire client alignés horizontalement (h-12) */}
+        <div className="grid grid-cols-12 items-end gap-2.5 sm:gap-3">
+          <div className="col-span-5 min-w-0">
+            <label className="text-[11px] sm:text-xs font-bold text-nuit block mb-1.5 whitespace-nowrap">
               Quantité <span className="text-red-500">*</span>
             </label>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              required
-              value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))}
-              className="w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-sm font-extrabold text-nuit text-center focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
-            />
+            <div className="h-12 flex items-center bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-menthe">
+              <button
+                type="button"
+                disabled={safeQuantity <= 1}
+                onClick={() =>
+                  setQuantityInput(String(Math.max(1, safeQuantity - 1)))
+                }
+                aria-label="Diminuer la quantité"
+                className="w-9 sm:w-10 h-full flex items-center justify-center text-nuit hover:bg-menthe-50 active:bg-menthe/20 border-r border-[#E5E7EB] shrink-0 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+              >
+                <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                aria-label="Quantité"
+                value={quantityInput}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/[^0-9]/g, "");
+                  if (digits === "") {
+                    setQuantityInput("");
+                    return;
+                  }
+                  const num = parseInt(digits, 10);
+                  setQuantityInput(String(Math.min(maxStock, num)));
+                }}
+                onBlur={() => {
+                  const parsed = parseInt(quantityInput, 10);
+                  if (!Number.isFinite(parsed) || parsed < 1) {
+                    setQuantityInput("1");
+                  } else {
+                    setQuantityInput(String(Math.min(maxStock, parsed)));
+                  }
+                }}
+                className="flex-1 min-w-0 h-full bg-transparent text-base sm:text-sm font-extrabold text-nuit text-center focus:outline-none tabular-nums"
+              />
+              <button
+                type="button"
+                disabled={safeQuantity >= maxStock}
+                onClick={() =>
+                  setQuantityInput(String(Math.min(maxStock, safeQuantity + 1)))
+                }
+                aria-label="Augmenter la quantité"
+                className="w-9 sm:w-10 h-full flex items-center justify-center text-nuit hover:bg-menthe-50 active:bg-menthe/20 border-l border-[#E5E7EB] shrink-0 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+            </div>
           </div>
 
-          <div className="col-span-2">
-            <label className="text-xs font-bold text-nuit block mb-1.5">
-              Prix unitaire vendu au client (FCFA) <span className="text-red-500">*</span>
+          <div className="col-span-7 min-w-0">
+            <label className="text-[11px] sm:text-xs font-bold text-nuit block mb-1.5 whitespace-nowrap truncate">
+              Prix unitaire client (FCFA) <span className="text-red-500">*</span>
             </label>
             <input
               type="number"
@@ -485,7 +540,7 @@ export function CreateOrderView({
                 if (errorMsg) setErrorMsg(null);
               }}
               placeholder={String(recommendedPrice || floorPrice)}
-              className={`w-full px-3.5 py-2.5 bg-[#F8FAFC] border rounded-xl text-base sm:text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 ${
+              className={`w-full h-12 px-3.5 bg-[#F8FAFC] border rounded-xl text-base sm:text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 tabular-nums ${
                 isBelowFloor
                   ? "border-red-400 focus:ring-red-400 text-red-700"
                   : "border-[#E5E7EB] focus:ring-menthe"
