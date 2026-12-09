@@ -38,14 +38,14 @@ function downloadFallbackImage(product: Product, index: number) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  ctx.fillStyle = "#0B1640";
+  ctx.fillStyle = "#1A1D21";
   ctx.fillRect(0, 0, 1080, 1080);
 
-  ctx.strokeStyle = "#3DDC97";
+  ctx.strokeStyle = "#E53935";
   ctx.lineWidth = 16;
   ctx.strokeRect(40, 40, 1000, 1000);
 
-  ctx.fillStyle = "#3DDC97";
+  ctx.fillStyle = "#E53935";
   ctx.font = "bold 44px sans-serif";
   ctx.fillText("LUKAO SÉNÉGAL — KIT MARKETING", 90, 140);
 
@@ -53,7 +53,7 @@ function downloadFallbackImage(product: Product, index: number) {
   ctx.font = "bold 64px sans-serif";
   ctx.fillText(product.name.slice(0, 28), 90, 460);
 
-  ctx.fillStyle = "#3DDC97";
+  ctx.fillStyle = "#E53935";
   ctx.font = "bold 76px sans-serif";
   ctx.fillText(formatFCFA(product.recommendedPrice), 90, 580);
 
@@ -268,7 +268,7 @@ export function MarketingKitModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-nuit-400 hover:text-nuit hover:bg-[#F8FAFC] rounded-full transition-colors"
+              className="p-1.5 text-nuit-400 hover:text-nuit hover:bg-[#F5F6F8] rounded-full transition-colors"
               aria-label="Fermer la modale"
             >
               <X className="w-5 h-5" />
@@ -308,12 +308,12 @@ export function MarketingKitModal({
                 {photoSlots.map((photoSrc, idx) => (
                   <div
                     key={idx}
-                    className="rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] overflow-hidden flex flex-col group hover:border-menthe transition-all"
+                    className="rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] overflow-hidden flex flex-col group hover:border-menthe transition-all"
                   >
                     <button
                       type="button"
                       onClick={() => setLightboxIndex(idx)}
-                      className="relative aspect-square w-full overflow-hidden flex flex-col items-center justify-center bg-[#F8FAFC] focus:outline-none"
+                      className="relative aspect-square w-full overflow-hidden flex flex-col items-center justify-center bg-[#F5F6F8] focus:outline-none"
                       aria-label={`Agrandir Photo HD ${idx + 1}`}
                     >
                       {photoSrc ? (
@@ -367,7 +367,7 @@ export function MarketingKitModal({
             {/* 2. LECTEUR VIDÉO AVEC SON + FORMAT D'ORIGINE + DOWNLOAD */}
             {/* ======================================================= */}
             <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden shadow-2xs">
-              <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#F1F5F9] flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 bg-[#F5F6F8] border-b border-[#F1F5F9] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Film className="w-4 h-4 text-menthe-700 shrink-0" />
                   <div className="min-w-0">
@@ -467,15 +467,15 @@ export function MarketingKitModal({
                         className="absolute inset-0 flex items-center justify-center bg-nuit/25 hover:bg-nuit/35 transition-colors"
                         aria-label="Lire la vidéo avec le son"
                       >
-                        <span className="w-14 h-14 rounded-full bg-menthe text-nuit flex items-center justify-center shadow-lg border-4 border-white/80">
-                          <Play className="w-6 h-6 fill-nuit ml-0.5" />
+                        <span className="w-14 h-14 rounded-full bg-menthe text-white flex items-center justify-center shadow-lg border-4 border-white/80">
+                          <Play className="w-6 h-6 fill-white ml-0.5" />
                         </span>
                       </button>
                     )}
                   </div>
                 ) : product.videoUrl && videoPlaybackError ? (
                   <div className="w-full py-6 px-4 text-center flex flex-col items-center justify-center gap-2 text-white">
-                    <div className="w-11 h-11 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-full bg-menthe/20 border border-menthe/40 text-menthe flex items-center justify-center">
                       <AlertTriangle className="w-5 h-5" />
                     </div>
                     <p className="text-xs font-bold">
@@ -506,7 +506,7 @@ export function MarketingKitModal({
                   <button
                     type="button"
                     onClick={handleTogglePlay}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FAFC] hover:bg-white border border-[#E5E7EB] text-nuit text-xs font-bold shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F5F6F8] hover:bg-white border border-[#E5E7EB] text-nuit text-xs font-bold shrink-0"
                   >
                     {isVideoPlaying ? (
                       <>
@@ -530,7 +530,7 @@ export function MarketingKitModal({
                   type="button"
                   disabled={downloadingKey !== null}
                   onClick={handleDownloadVideo}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-white text-xs font-extrabold shadow-2xs shrink-0 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {downloadingKey === "video" ? (
                     <>
@@ -574,7 +574,7 @@ export function MarketingKitModal({
                 </button>
               </div>
 
-              <div className="p-3 bg-[#F8FAFC] rounded-xl border border-[#F1F5F9] text-xs text-nuit-700 leading-relaxed font-normal italic whitespace-pre-line">
+              <div className="p-3 bg-[#F5F6F8] rounded-xl border border-[#F1F5F9] text-xs text-nuit-700 leading-relaxed font-normal italic whitespace-pre-line">
                 &quot;{product.pitchText}&quot;
               </div>
             </div>
@@ -687,7 +687,7 @@ export function MarketingKitModal({
                   onClick={() => setLightboxIndex(idx)}
                   className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
                     lightboxIndex === idx
-                      ? "bg-menthe text-nuit"
+                      ? "bg-menthe text-white"
                       : "bg-white/10 text-white hover:bg-white/20"
                   }`}
                 >
@@ -707,7 +707,7 @@ export function MarketingKitModal({
               type="button"
               disabled={downloadingKey !== null}
               onClick={() => handleDownloadPhoto(lightboxIndex)}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {downloadingKey === `photo-${lightboxIndex}` ? (
                 <>

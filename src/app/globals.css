@@ -4,13 +4,20 @@
 
 @layer base {
   :root {
-    --background: 248 250 252;
-    --foreground: 11 22 64;
+    --background: 248 247 246;
+    --foreground: 26 29 33;
+    --lukao-black: #1A1D21;
+    --lukao-red: #E53935;
+    --lukao-white: #FFFFFF;
+    --lukao-surface: #F8F7F6;
+    --lukao-surface-alt: #F3F4F6;
+    --lukao-sand: #F4F1EE;
+    --lukao-border: #E5E7EB;
   }
 
   body {
-    background-color: #F8FAFC;
-    color: #0B1640;
+    background-color: #F8F7F6;
+    color: #1A1D21;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: hidden;
   }
@@ -33,12 +40,12 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #16224F;
+  background: #252930;
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #24315F;
+  background: #343A42;
 }
 
 /* Support pour la police numérique tabulaire pour montants alignés */

@@ -10,16 +10,20 @@ import {
   Check,
   Headphones,
   ExternalLink,
+  Send,
 } from "lucide-react";
 
 import { ReferralBonus, TeamMember } from "@/types";
 import { ReferralCard } from "@/components/vendor/ReferralCard";
+import { TelegramSyncCard } from "@/components/profile/TelegramSyncCard";
 
 interface ProfileViewProps {
   profile?: TeamMember | null;
   referralsCount?: number;
   proReferralsCount?: number;
   referralBonuses?: ReferralBonus[];
+  onSaveTelegramChatId?: (chatId: string) => Promise<boolean>;
+  onSyncedTelegramChatId?: (chatId: string) => void;
 }
 
 const SUPPORT_EMAIL = "lukaoacademy@gmail.com";
@@ -29,6 +33,8 @@ export function ProfileView({
   referralsCount = 0,
   proReferralsCount = 0,
   referralBonuses = [],
+  onSaveTelegramChatId,
+  onSyncedTelegramChatId,
 }: ProfileViewProps) {
   const displayName = profile?.name || "Vendeur Lukao.SN";
   const displayPhone = profile?.phone || "+221 ";
@@ -53,6 +59,26 @@ export function ProfileView({
   const [payoutPhone, setPayoutPhone] = useState(displayPhone);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
+  const [telegramChatIdInput, setTelegramChatIdInput] = useState(
+    profile?.telegramChatId || ""
+  );
+  const [savingTelegram, setSavingTelegram] = useState(false);
+  const [telegramSavedMsg, setTelegramSavedMsg] = useState<string | null>(null);
+
+  const handleSaveTelegram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveTelegramChatId || savingTelegram) return;
+    setSavingTelegram(true);
+    setTelegramSavedMsg(null);
+    const ok = await onSaveTelegramChatId(telegramChatIdInput.trim());
+    setSavingTelegram(false);
+    setTelegramSavedMsg(
+      ok
+        ? "ID Telegram enregistré avec succès ✓"
+        : "Impossible d'enregistrer votre ID Telegram pour le moment."
+    );
+    setTimeout(() => setTelegramSavedMsg(null), 3500);
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +110,7 @@ export function ProfileView({
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                 isPending
-                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                  ? "bg-menthe-50 text-menthe-700 border-menthe/30"
                   : "bg-menthe-50 text-menthe-700 border-menthe/30"
               }`}
             >
@@ -94,11 +120,11 @@ export function ProfileView({
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
                 isPro
-                  ? "bg-nuit text-menthe"
-                  : "bg-[#F1F5F9] text-nuit-600 border border-[#E5E7EB]"
+                  ? "bg-nuit text-white"
+                  : "bg-[#F4F1EE] text-nuit border border-[#E6E1DB]"
               }`}
             >
-              {isPro ? "Vendeur Pro" : "Vendeur Simple"}
+              {isPro ? "Vendeur Pro" : "Plan Simple (S)"}
             </span>
           </div>
           <p className="text-xs text-nuit-500 font-medium mt-1">
@@ -107,6 +133,11 @@ export function ProfileView({
           <p className="text-xs text-nuit-400 mt-0.5">
             {displayCity} • Rôle : {profile?.role || "Vendeur"}
           </p>
+          {!isPro && (
+            <p className="text-[11px] text-nuit-500 mt-1.5 bg-[#F8F7F6] border border-[#EAE7E3] rounded-lg px-2.5 py-1 inline-block">
+              Le badge <strong className="text-nuit">(S)</strong> dans l&apos;en-tête indique votre <strong className="text-nuit">Plan Simple</strong> (gratuit).
+            </p>
+          )}
         </div>
       </div>
 
@@ -116,6 +147,15 @@ export function ProfileView({
         referralsCount={referralsCount}
         proReferralsCount={proReferralsCount}
         bonuses={referralBonuses}
+      />
+
+      {/* 1c. Synchronisation Telegram 1 clic (@lukao_sn_bot) + saisie manuelle de secours */}
+      <TelegramSyncCard
+        profileId={profile?.id}
+        telegramChatId={profile?.telegramChatId}
+        role="revendeur"
+        onSaveTelegramChatId={onSaveTelegramChatId}
+        onSyncedChatId={onSyncedTelegramChatId}
       />
 
       {/* 2. Bloc Compte Mobile Money (Versements) */}
@@ -141,8 +181,8 @@ export function ProfileView({
             onClick={() => setOperator("wave")}
             className={`py-3 px-3 rounded-2xl border-2 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold transition-all ${
               operator === "wave"
-                ? "border-[#0EA5E9] bg-sky-50/30 text-nuit shadow-2xs"
-                : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F8FAFC]"
+                ? "border-[#0EA5E9] bg-nuit-50/30 text-nuit shadow-2xs"
+                : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F5F6F8]"
             }`}
           >
             <span className="w-2.5 h-2.5 rounded-full bg-[#0EA5E9] shrink-0" />
@@ -154,8 +194,8 @@ export function ProfileView({
             onClick={() => setOperator("orange_money")}
             className={`py-3 px-3 rounded-2xl border-2 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold transition-all ${
               operator === "orange_money"
-                ? "border-[#F97316] bg-orange-50/30 text-nuit shadow-2xs"
-                : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F8FAFC]"
+                ? "border-[#F97316] bg-menthe-50/30 text-nuit shadow-2xs"
+                : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F5F6F8]"
             }`}
           >
             <span className="w-2.5 h-2.5 rounded-full bg-[#F97316] shrink-0" />
@@ -173,7 +213,7 @@ export function ProfileView({
             value={payoutPhone}
             onChange={(e) => setPayoutPhone(e.target.value)}
             placeholder="+221 77 458 90 12"
-            className="w-full px-3.5 py-3 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-sm font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+            className="w-full px-3.5 py-3 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-sm font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
           />
         </div>
 
@@ -209,7 +249,7 @@ export function ProfileView({
           href={WHATSAPP_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm shadow-2xs transition-all active:scale-[0.99] flex items-center justify-between gap-3"
+          className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all active:scale-[0.99] flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <MessageCircle className="w-5 h-5 stroke-[2.4] shrink-0" />
@@ -224,7 +264,7 @@ export function ProfileView({
         </a>
 
         {/* Ligne E-mail direct + bouton Copier */}
-        <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] flex items-center justify-between gap-2">
+        <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] flex items-center justify-between gap-2">
           <a
             href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Support Vendeur Lukao")}`}
             className="flex items-center gap-2.5 min-w-0 flex-1 group"

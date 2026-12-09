@@ -94,7 +94,7 @@ export function TopSellersCard({
 
     // 2. Additionner les commandes livrées de la période (sans effacer les vendeurs suspendus)
     deliveredOrders.forEach((o) => {
-      const vName = o.vendorName || "Moussa Diop";
+      const vName = o.vendorName || "Vendeur";
       const key = vName.toLowerCase();
       const existing = byVendor.get(key);
       if (existing) {
@@ -153,7 +153,7 @@ export function TopSellersCard({
       );
     }
     return (
-      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
         <Clock className="w-2.5 h-2.5" />
         En attente
       </span>
@@ -187,7 +187,7 @@ export function TopSellersCard({
               setSearchQuery("");
               setIsDrawerOpen(true);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] hover:bg-menthe-50 border border-[#E5E7EB] hover:border-menthe text-[11px] font-extrabold text-nuit shrink-0 transition-colors active:scale-95"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F5F6F8] hover:bg-menthe-50 border border-[#E5E7EB] hover:border-menthe text-[11px] font-extrabold text-nuit shrink-0 transition-colors active:scale-95"
           >
             <span>Voir tout le classement</span>
             <ChevronRight className="w-3.5 h-3.5 text-menthe-700" />
@@ -196,7 +196,7 @@ export function TopSellersCard({
 
         {/* Top 3 compact */}
         {topThree.length === 0 ? (
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] text-center text-xs text-nuit-400">
+          <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#F1F5F9] text-center text-xs text-nuit-400">
             Aucun vendeur enregistré.
           </div>
         ) : (
@@ -204,7 +204,7 @@ export function TopSellersCard({
             {topThree.map((seller) => (
               <div
                 key={seller.name}
-                className="p-3 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] flex items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-[#F5F6F8] border border-[#F1F5F9] flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
@@ -261,7 +261,7 @@ export function TopSellersCard({
             role="dialog"
             aria-modal="true"
             aria-label="Classement complet des vendeurs"
-            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#0B1640]/75 backdrop-blur-md touch-none overscroll-none animate-in fade-in duration-150 sm:p-4"
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#1A1D21]/75 backdrop-blur-md touch-none overscroll-none animate-in fade-in duration-150 sm:p-4"
             onClick={() => setIsDrawerOpen(false)}
           >
             <div
@@ -287,7 +287,7 @@ export function TopSellersCard({
                 <button
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}
-                  className="p-2 rounded-full text-nuit-400 hover:text-nuit hover:bg-[#F8FAFC] transition-colors shrink-0"
+                  className="p-2 rounded-full text-nuit-400 hover:text-nuit hover:bg-[#F5F6F8] transition-colors shrink-0"
                   aria-label="Fermer le classement"
                 >
                   <X className="w-5 h-5" />
@@ -303,7 +303,7 @@ export function TopSellersCard({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Rechercher un vendeur par nom..."
-                    className="w-full pl-10 pr-9 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-2xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-9 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-2xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                   {searchQuery && (
                     <button
@@ -321,7 +321,7 @@ export function TopSellersCard({
               {/* Liste scrollable UNIQUEMENT ici : du 1er jusqu'au dernier vendeur (y compris 0 FCFA / 0 livraison) */}
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 pt-3 space-y-2 bg-white">
                 {filteredRanking.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-center text-xs text-nuit-400">
+                  <div className="p-6 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-center text-xs text-nuit-400">
                     Aucun vendeur ne correspond à « {searchQuery} ».
                   </div>
                 ) : (
@@ -342,8 +342,8 @@ export function TopSellersCard({
                               : seller.rank === 2
                               ? "bg-menthe-50 text-menthe-700 border border-menthe/40"
                               : seller.rank === 3
-                              ? "bg-[#F8FAFC] text-nuit border border-nuit/20"
-                              : "bg-[#F8FAFC] text-nuit-500 border border-[#E5E7EB]"
+                              ? "bg-[#F5F6F8] text-nuit border border-nuit/20"
+                              : "bg-[#F5F6F8] text-nuit-500 border border-[#E5E7EB]"
                           }`}
                         >
                           {seller.rank}

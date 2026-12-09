@@ -7,6 +7,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
+  themeColor: "#1A1D21",
 };
 
 const inter = Inter({
@@ -22,9 +23,29 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Lukao.SN — Plateforme E-commerce & Logistique Sénégal",
+  title: "Lukao — Plateforme E-commerce & Logistique Sénégal",
   description:
     "Plateforme e-commerce sans stock et logistique au Sénégal. Gérez vos ventes, livraisons à Dakar (0 FCFA) et régions (2 000 FCFA) en FCFA.",
+  manifest: "/manifest.webmanifest",
+  verification: {
+    google: "6lL867lhGnU00dqsYaErQ8yRxkGSqb0uEWn6fmK6PAI",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.png", sizes: "64x64", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+    shortcut: "/favicon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Lukao",
+  },
 };
 
 export default function RootLayout({
@@ -34,7 +55,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" className={`${inter.variable} ${plusJakarta.variable}`}>
-      <body className="min-h-screen bg-[#F8FAFC] text-[#0B1640] antialiased">
+      <body className="min-h-screen bg-[#F8F7F6] text-[#1A1D21] antialiased">
         {children}
       </body>
     </html>

@@ -300,7 +300,7 @@ export function CreateOrderView({
             placeholder="Ex: Fatou Ndiaye"
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe transition-colors"
+            className="w-full px-3.5 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe transition-colors"
           />
         </div>
 
@@ -329,7 +329,7 @@ export function CreateOrderView({
               className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
                 deliveryArea === "dakar"
                   ? "border-menthe bg-menthe-50/40 shadow-2xs"
-                  : "border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                  : "border-[#E5E7EB] bg-white hover:bg-[#F5F6F8]"
               }`}
             >
               <div className="flex items-center justify-between mb-1">
@@ -350,8 +350,8 @@ export function CreateOrderView({
               onClick={() => setDeliveryArea("regions")}
               className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
                 deliveryArea === "regions"
-                  ? "border-nuit bg-[#F8FAFC] shadow-2xs"
-                  : "border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                  ? "border-nuit bg-[#F5F6F8] shadow-2xs"
+                  : "border-[#E5E7EB] bg-white hover:bg-[#F5F6F8]"
               }`}
             >
               <div className="flex items-center justify-between mb-1">
@@ -390,13 +390,13 @@ export function CreateOrderView({
                 placeholder="Ex: Médina, Parcelles..."
                 value={cityOrDistrict}
                 onChange={(e) => setCityOrDistrict(e.target.value)}
-                className="w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                className="w-full px-3 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
               />
             ) : (
               <select
                 value={selectedRegion}
                 onChange={(e) => setSelectedRegion(e.target.value)}
-                className="w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                className="w-full px-3 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
               >
                 {SENEGAL_REGIONS.map((region) => (
                   <option key={region} value={region}>
@@ -416,7 +416,7 @@ export function CreateOrderView({
               placeholder="Près de la mosquée..."
               value={landmark}
               onChange={(e) => setLandmark(e.target.value)}
-              className="w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+              className="w-full px-3 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
             />
           </div>
         </div>
@@ -443,7 +443,7 @@ export function CreateOrderView({
           <select
             value={selectedProductId}
             onChange={(e) => handleProductChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+            className="w-full px-3.5 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
           >
             {availableProducts.map((prod) => (
               <option key={prod.id} value={prod.id}>
@@ -454,7 +454,7 @@ export function CreateOrderView({
         </div>
 
         {/* Encadré Prix conseillé & Prix minimum alignés sur la même ligne sur mobile */}
-        <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] grid grid-cols-2 items-end gap-3 text-xs">
+        <div className="p-3.5 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] grid grid-cols-2 items-end gap-3 text-xs">
           <div className="min-w-0">
             <span className="text-nuit-500 block whitespace-nowrap">Prix conseillé :</span>
             <strong className="text-sm font-extrabold text-nuit font-display block mt-0.5 whitespace-nowrap tabular-nums">
@@ -475,7 +475,7 @@ export function CreateOrderView({
             <label className="text-[11px] sm:text-xs font-bold text-nuit block mb-1.5 whitespace-nowrap">
               Quantité <span className="text-red-500">*</span>
             </label>
-            <div className="h-12 flex items-center bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-menthe">
+            <div className="h-12 flex items-center bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-menthe">
               <button
                 type="button"
                 disabled={safeQuantity <= 1}
@@ -540,7 +540,7 @@ export function CreateOrderView({
                 if (errorMsg) setErrorMsg(null);
               }}
               placeholder={String(recommendedPrice || floorPrice)}
-              className={`w-full h-12 px-3.5 bg-[#F8FAFC] border rounded-xl text-base sm:text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 tabular-nums ${
+              className={`w-full h-12 px-3.5 bg-[#F5F6F8] border rounded-xl text-base sm:text-sm font-extrabold text-nuit focus:bg-white focus:outline-none focus:ring-2 tabular-nums ${
                 isBelowFloor
                   ? "border-red-400 focus:ring-red-400 text-red-700"
                   : "border-[#E5E7EB] focus:ring-menthe"
@@ -570,7 +570,7 @@ export function CreateOrderView({
               className={`py-2 px-2 rounded-xl border font-bold transition-all text-center ${
                 paymentMethod === "cash"
                   ? "border-menthe bg-menthe-50 text-nuit ring-1 ring-menthe"
-                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F8FAFC]"
+                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F5F6F8]"
               }`}
             >
               Cash livraison
@@ -580,8 +580,8 @@ export function CreateOrderView({
               onClick={() => setPaymentMethod("wave")}
               className={`py-2 px-2 rounded-xl border font-bold transition-all text-center ${
                 paymentMethod === "wave"
-                  ? "border-sky-500 bg-sky-50 text-[#0284C7] ring-1 ring-sky-300"
-                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F8FAFC]"
+                  ? "border-nuit bg-nuit-50 text-[#1A1D21] ring-1 ring-nuit-200"
+                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F5F6F8]"
               }`}
             >
               Wave
@@ -591,16 +591,16 @@ export function CreateOrderView({
               onClick={() => setPaymentMethod("orange_money")}
               className={`py-2 px-2 rounded-xl border font-bold transition-all text-center ${
                 paymentMethod === "orange_money"
-                  ? "border-orange-500 bg-orange-50 text-[#C2410C] ring-1 ring-orange-300"
-                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F8FAFC]"
+                  ? "border-menthe bg-menthe-50 text-[#B71C1C] ring-1 ring-menthe/30"
+                  : "border-[#E5E7EB] bg-white text-nuit-500 hover:bg-[#F5F6F8]"
               }`}
             >
               Orange Money
             </button>
           </div>
           {paymentMethod !== "cash" && (
-            <p className="text-[11px] text-nuit-500 flex items-start gap-1.5 bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E5E7EB]">
-              <Info className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
+            <p className="text-[11px] text-nuit-500 flex items-start gap-1.5 bg-[#F5F6F8] p-2.5 rounded-lg border border-[#E5E7EB]">
+              <Info className="w-3.5 h-3.5 text-nuit shrink-0 mt-0.5" />
               <span>
                 Les paiements Wave et Orange Money sont vérifiés manuellement hors plateforme par l'équipe Lukao. Le livreur n'encaisse pas de cash sur ces commandes.
               </span>
@@ -618,13 +618,13 @@ export function CreateOrderView({
             placeholder="Ex: Appeler après 16h, couleur noire..."
             value={observations}
             onChange={(e) => setObservations(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+            className="w-full px-3.5 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs sm:text-sm font-medium text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
           />
         </div>
       </div>
 
       {/* ========================================================= */}
-      {/* RÉCAPITULATIF FINANCIER EN BLEU NUIT (#0B1640)            */}
+      {/* RÉCAPITULATIF FINANCIER EN BLEU NUIT (#1A1D21)            */}
       {/* ========================================================= */}
       <div className="bg-nuit text-white rounded-2xl p-5 shadow-md space-y-3">
         <div className="flex items-center justify-between text-xs sm:text-sm">
@@ -652,7 +652,7 @@ export function CreateOrderView({
           </span>
         </div>
 
-        {/* Encadré gain net estimé en Vert menthe (#3DDC97) */}
+        {/* Encadré gain net estimé en Vert menthe (#E53935) */}
         <div className="mt-2 p-4 rounded-xl bg-menthe/15 border border-menthe/35 flex items-center justify-between gap-3">
           <div>
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-menthe block">
@@ -679,7 +679,7 @@ export function CreateOrderView({
       <button
         type="submit"
         disabled={isBelowFloor}
-        className="w-full py-3.5 px-5 rounded-2xl font-extrabold text-sm bg-menthe hover:bg-menthe-600 text-nuit shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-3.5 px-5 rounded-2xl font-extrabold text-sm bg-menthe hover:bg-menthe-600 text-white shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         <Send className="w-4 h-4 stroke-[2.5]" />
         <span>Valider et envoyer à Lukao</span>

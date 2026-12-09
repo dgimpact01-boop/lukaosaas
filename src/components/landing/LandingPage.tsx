@@ -102,7 +102,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1640] flex flex-col">
+    <div className="min-h-screen bg-[#F5F6F8] text-[#1A1D21] flex flex-col">
       {/* ================================================================= */}
       {/* A. BARRE DE NAVIGATION STICKY                                     */}
       {/* ================================================================= */}
@@ -113,26 +113,31 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Logo Lukao.SN */}
           <a href="#" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-[#0B1640] text-[#3DDC97] flex items-center justify-center font-black font-display text-lg">
-              L
+            <div className="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center overflow-hidden shadow-xs shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png"
+                alt="Logo Lukao"
+                className="w-full h-full object-contain p-0.5"
+              />
             </div>
             <div className="leading-tight">
-              <span className="font-extrabold font-display text-base sm:text-lg text-[#0B1640] block">
+              <span className="font-extrabold font-display text-base sm:text-lg text-[#1A1D21] block">
                 Lukao.SN
               </span>
-              <span className="text-[10px] font-bold text-[#5B6488] hidden sm:block">
+              <span className="text-[10px] font-bold text-[#646C77] hidden sm:block">
                 Lukao Academy • Sénégal
               </span>
             </div>
           </a>
 
           {/* Liens Desktop */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-[#394879]">
+          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-[#4B525C]">
             {navLinks.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="hover:text-[#0B1640] transition-colors"
+                className="hover:text-[#1A1D21] transition-colors"
               >
                 {item.label}
               </a>
@@ -144,14 +149,14 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("login")}
-              className="px-4 py-2 rounded-xl text-xs font-extrabold text-[#0B1640] border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] transition-colors"
+              className="px-4 py-2 rounded-xl text-xs font-extrabold text-[#1A1D21] border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] transition-colors"
             >
               Connexion
             </button>
             <button
               type="button"
               onClick={() => onOpenAuth("signup")}
-              className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#3DDC97] hover:bg-[#2BC583] text-[#0B1640] shadow-xs transition-colors"
+              className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#E53935] hover:bg-[#C62828] text-white shadow-xs transition-colors"
             >
               Créer un compte
             </button>
@@ -162,7 +167,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("signup")}
-              className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-[#3DDC97] text-[#0B1640]"
+              className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-[#E53935] text-white"
             >
               Créer un compte
             </button>
@@ -170,7 +175,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Ouvrir le menu"
-              className="p-2 rounded-xl border border-[#E5E7EB] text-[#0B1640] bg-white"
+              className="p-2 rounded-xl border border-[#E5E7EB] text-[#1A1D21] bg-white"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -185,7 +190,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="block py-2 text-sm font-bold text-[#0B1640]"
+                className="block py-2 text-sm font-bold text-[#1A1D21]"
               >
                 {item.label}
               </a>
@@ -197,7 +202,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   setMobileMenuOpen(false);
                   onOpenAuth("login");
                 }}
-                className="py-2.5 rounded-xl text-xs font-extrabold border border-[#E5E7EB] text-[#0B1640]"
+                className="py-2.5 rounded-xl text-xs font-extrabold border border-[#E5E7EB] text-[#1A1D21]"
               >
                 Connexion
               </button>
@@ -207,7 +212,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   setMobileMenuOpen(false);
                   onOpenAuth("signup");
                 }}
-                className="py-2.5 rounded-xl text-xs font-extrabold bg-[#3DDC97] text-[#0B1640]"
+                className="py-2.5 rounded-xl text-xs font-extrabold bg-[#E53935] text-white"
               >
                 Créer un compte
               </button>
@@ -217,28 +222,28 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       </header>
 
       {/* ================================================================= */}
-      {/* B. SECTION HERO (#0B1640) + UI MOCKUP ESPACE VENDEUR              */}
+      {/* B. SECTION HERO (#1A1D21) + UI MOCKUP ESPACE VENDEUR              */}
       {/* ================================================================= */}
-      <section className="bg-[#0B1640] text-white relative overflow-hidden">
+      <section className="bg-[#1A1D21] text-white relative overflow-hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Colonne gauche : Message & CTAs */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#3DDC97]/15 border border-[#3DDC97]/35 text-[#3DDC97] text-[11px] font-extrabold tracking-wide uppercase">
-              <Sparkles className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-white/90 text-[11px] font-bold tracking-wide uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E53935]" />
               <span>Sénégal • FCFA • E-commerce sans stock</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display tracking-tight leading-[1.12]">
               Vendez des produits rentables au Sénégal{" "}
-              <span className="text-[#3DDC97]">sans stock ni livraison à gérer.</span>
+              <span className="text-white/75">sans stock ni livraison à gérer.</span>
             </h1>
 
-            <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-white/75 leading-relaxed max-w-xl">
               Accédez à notre catalogue prêt à vendre à Dakar, partagez vos produits sur{" "}
               <strong className="text-white">WhatsApp, TikTok, Instagram et Facebook</strong>,
               et laissez <strong className="text-white">Lukao.SN</strong> gérer la confirmation,
               la livraison et l&apos;encaissement de vos gains en{" "}
-              <strong className="text-[#3DDC97]">FCFA</strong>.
+              <strong className="text-white">FCFA</strong>.
             </p>
 
             {/* Double CTA */}
@@ -246,7 +251,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onOpenAuth("signup")}
-                className="px-6 py-3.5 rounded-2xl bg-[#3DDC97] hover:bg-[#2BC583] text-[#0B1640] font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
+                className="px-6 py-3.5 rounded-2xl bg-[#E53935] hover:bg-[#C62828] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
               >
                 <span>Créer un compte</span>
                 <ArrowRight className="w-4 h-4" />
@@ -260,7 +265,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             </div>
 
             {/* Preuve sociale / Paiements locaux */}
-            <div className="pt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/80">
+            <div className="pt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white/80">
               <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15">
                 Wave
               </span>
@@ -270,7 +275,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15">
                 Free Money
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-[#3DDC97]/15 border border-[#3DDC97]/30 text-[#3DDC97]">
+              <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-white">
                 Paiement à la livraison (COD)
               </span>
             </div>
@@ -278,85 +283,90 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
 
           {/* Colonne droite : Aperçu visuel (UI Mockup) de l'Espace Vendeur */}
           <div className="lg:col-span-5">
-            <div className="bg-white text-[#0B1640] rounded-3xl p-5 shadow-2xl border border-white/15 space-y-4">
+            <div className="bg-white text-[#1A1D21] rounded-3xl p-5 shadow-2xl border border-[#E5E7EB] space-y-4">
               {/* En-tête mockup */}
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F3F4F6]">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#0B1640] text-[#3DDC97] font-black font-display text-sm flex items-center justify-center">
-                    L
+                  <div className="w-8 h-8 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center overflow-hidden shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/icon-192.png"
+                      alt="Logo Lukao"
+                      className="w-full h-full object-contain p-0.5"
+                    />
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-extrabold font-display">Lukao.SN</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#E9FBF3] text-[#0F7A4F] border border-[#3DDC97]/40 text-[9px] font-extrabold">
+                      <span className="px-1.5 py-0.5 rounded bg-[#F4F1EE] text-[#1A1D21] border border-[#E6E1DB] text-[9px] font-extrabold">
                         VENDEUR (Pro)
                       </span>
                     </div>
-                    <span className="text-[10px] text-[#5B6488] block">
+                    <span className="text-[10px] text-[#646C77] block">
                       Tableau de bord synchronisé • 28/11/2026
                     </span>
                   </div>
                 </div>
-                <span className="px-2 py-1 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[10px] font-bold text-[#0B1640]">
+                <span className="px-2 py-1 rounded-lg bg-[#F8F7F6] border border-[#E5E7EB] text-[10px] font-bold text-[#1A1D21]">
                   FCFA
                 </span>
               </div>
 
               {/* Carte solde FCFA mockup */}
-              <div className="bg-[#0B1640] text-white rounded-2xl p-4 space-y-2">
+              <div className="bg-[#1A1D21] text-white rounded-2xl p-4 space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-white/75">
                   <span>Gains de la période (Pro)</span>
                   <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold">
                     7 derniers jours
                   </span>
                 </div>
-                <div className="text-2xl font-extrabold font-display text-[#3DDC97] tabular-nums">
+                <div className="text-2xl font-extrabold font-display text-white tabular-nums">
                   145 000 FCFA
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 text-[11px]">
                   <div>
                     <span className="text-white/60 block">Livré / À payer</span>
-                    <span className="font-extrabold text-[#3DDC97]">112 500 FCFA</span>
+                    <span className="font-extrabold text-white">112 500 FCFA</span>
                   </div>
                   <div>
                     <span className="text-white/60 block">En cours</span>
-                    <span className="font-extrabold text-white">32 500 FCFA</span>
+                    <span className="font-extrabold text-white/80">32 500 FCFA</span>
                   </div>
                 </div>
               </div>
 
               {/* Suivi de commande cycle complet */}
               <div className="space-y-2">
-                <span className="text-[11px] font-extrabold text-[#0B1640] block">
+                <span className="text-[11px] font-extrabold text-[#1A1D21] block">
                   Suivi des commandes en direct
                 </span>
-                <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-extrabold">
-                  <div className="p-2 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-[#0B1640]">
+                <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-bold">
+                  <div className="p-2 rounded-xl bg-[#F8F7F6] border border-[#E5E7EB] text-[#646C77]">
                     Nouvelle
                   </div>
-                  <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-700">
+                  <div className="p-2 rounded-xl bg-[#F8F7F6] border border-[#E5E7EB] text-[#4B525C]">
                     Confirmée
                   </div>
-                  <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-700">
+                  <div className="p-2 rounded-xl bg-[#F4F1EE] border border-[#E6E1DB] text-[#1A1D21]">
                     En route
                   </div>
-                  <div className="p-2 rounded-xl bg-[#E9FBF3] border border-[#3DDC97]/40 text-[#0F7A4F]">
+                  <div className="p-2 rounded-xl bg-[#1A1D21] text-white">
                     Livrée ✓
                   </div>
                 </div>
               </div>
 
               {/* Statuts vendeur */}
-              <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-[#5B6488]">Statuts disponibles :</span>
+              <div className="p-3 rounded-2xl bg-[#F8F7F6] border border-[#E5E7EB] flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-[#646C77]">Statuts disponibles :</span>
                 <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E7EB] font-bold text-[#0B1640]">
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E7EB] font-bold text-[#1A1D21]">
                     Simple
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#0B1640] text-[#3DDC97] font-extrabold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#1A1D21] text-white font-bold">
                     Pro
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#3DDC97] text-[#0B1640] font-extrabold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#E53935] text-white font-extrabold">
                     Pro+
                   </span>
                 </div>
@@ -371,32 +381,32 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       {/* ================================================================= */}
       <section className="bg-white border-b border-[#E5E7EB]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9]">
-            <Truck className="w-5 h-5 text-[#0F7A4F] shrink-0" />
+          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#F8F7F6] border border-[#EAE7E3]">
+            <Truck className="w-5 h-5 text-[#1A1D21] shrink-0" />
             <div>
-              <span className="font-extrabold text-[#0B1640] block">Dakar : 0 FCFA</span>
-              <span className="text-[11px] text-[#5B6488]">Livraison gratuite</span>
+              <span className="font-extrabold text-[#1A1D21] block">Dakar : 0 FCFA</span>
+              <span className="text-[11px] text-[#646C77]">Livraison gratuite</span>
             </div>
           </div>
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9]">
-            <MapPin className="w-5 h-5 text-[#0B1640] shrink-0" />
+          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#F8F7F6] border border-[#EAE7E3]">
+            <MapPin className="w-5 h-5 text-[#1A1D21] shrink-0" />
             <div>
-              <span className="font-extrabold text-[#0B1640] block">Régions : 2 000 FCFA</span>
-              <span className="text-[11px] text-[#5B6488]">Partout au Sénégal</span>
+              <span className="font-extrabold text-[#1A1D21] block">Régions : 2 000 FCFA</span>
+              <span className="text-[11px] text-[#646C77]">Partout au Sénégal</span>
             </div>
           </div>
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9]">
-            <Smartphone className="w-5 h-5 text-[#0F7A4F] shrink-0" />
+          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#F8F7F6] border border-[#EAE7E3]">
+            <Smartphone className="w-5 h-5 text-[#1A1D21] shrink-0" />
             <div>
-              <span className="font-extrabold text-[#0B1640] block">Mobile Money</span>
-              <span className="text-[11px] text-[#5B6488]">Wave, Orange Money, Free</span>
+              <span className="font-extrabold text-[#1A1D21] block">Mobile Money</span>
+              <span className="text-[11px] text-[#646C77]">Wave, Orange Money, Free</span>
             </div>
           </div>
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9]">
-            <Wallet className="w-5 h-5 text-[#0B1640] shrink-0" />
+          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#F8F7F6] border border-[#EAE7E3]">
+            <Wallet className="w-5 h-5 text-[#1A1D21] shrink-0" />
             <div>
-              <span className="font-extrabold text-[#0B1640] block">Cash on Delivery</span>
-              <span className="text-[11px] text-[#5B6488]">Paiement à la livraison</span>
+              <span className="font-extrabold text-[#1A1D21] block">Cash on Delivery</span>
+              <span className="text-[11px] text-[#646C77]">Paiement à la livraison</span>
             </div>
           </div>
         </div>
@@ -405,16 +415,16 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       {/* ================================================================= */}
       {/* D. RUBRIQUE « COMMENT ÇA MARCHE » (3 ÉTAPES)                      */}
       {/* ================================================================= */}
-      <section id="comment-ca-marche" className="py-14 sm:py-18">
+      <section id="comment-ca-marche" className="py-14 sm:py-18 bg-[#F8F7F6]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#E9FBF3] text-[#0F7A4F] border border-[#3DDC97]/35 text-[11px] font-extrabold uppercase">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F1EE] text-[#1A1D21] border border-[#E6E1DB] text-[11px] font-bold uppercase tracking-wide">
               Simple &amp; rapide
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#0B1640]">
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1A1D21]">
               Comment ça marche en 3 étapes
             </h2>
-            <p className="text-xs sm:text-sm text-[#5B6488]">
+            <p className="text-xs sm:text-sm text-[#646C77]">
               Concentrez-vous sur la vente, Lukao.SN s&apos;occupe de tout le reste au Sénégal.
             </p>
           </div>
@@ -447,17 +457,17 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   className="bg-white rounded-3xl p-6 border border-[#E5E7EB] shadow-card space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="w-11 h-11 rounded-2xl bg-[#0B1640] text-[#3DDC97] flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-2xl bg-[#F4F1EE] border border-[#E6E1DB] text-[#1A1D21] flex items-center justify-center">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-xs font-black px-2.5 py-1 rounded-full bg-[#F8FAFC] border border-[#E5E7EB] text-[#0B1640]">
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#F8F7F6] border border-[#E5E7EB] text-[#4B525C]">
                       Étape {item.step}
                     </span>
                   </div>
-                  <h3 className="text-base font-extrabold font-display text-[#0B1640]">
+                  <h3 className="text-base font-extrabold font-display text-[#1A1D21]">
                     {item.title}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#5B6488] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#646C77] leading-relaxed">
                     {item.desc}
                   </p>
                 </div>
@@ -473,13 +483,13 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       <section id="avantages" className="py-14 sm:py-18 bg-white border-y border-[#E5E7EB]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0B1640] text-[#3DDC97] text-[11px] font-extrabold uppercase">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F3F4F6] text-[#1A1D21] border border-[#E5E7EB] text-[11px] font-bold uppercase tracking-wide">
               Logistique clé en main
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#0B1640]">
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1A1D21]">
               Tout est pensé pour les vendeurs au Sénégal
             </h2>
-            <p className="text-xs sm:text-sm text-[#5B6488]">
+            <p className="text-xs sm:text-sm text-[#646C77]">
               Une infrastructure fiable qui vous permet de scaler vos ventes depuis votre téléphone.
             </p>
           </div>
@@ -511,15 +521,15 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               return (
                 <div
                   key={adv.title}
-                  className="bg-[#F8FAFC] rounded-3xl p-5 border border-[#E5E7EB] space-y-3"
+                  className="bg-[#F8F7F6] rounded-3xl p-5 border border-[#EAE7E3] space-y-3"
                 >
-                  <div className="w-10 h-10 rounded-2xl bg-[#E9FBF3] text-[#0F7A4F] border border-[#3DDC97]/35 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-2xl bg-white text-[#1A1D21] border border-[#E5E7EB] flex items-center justify-center shadow-2xs">
                     <Icon className="w-5 h-5" />
                   </div>
-                  <h3 className="text-sm sm:text-base font-extrabold font-display text-[#0B1640]">
+                  <h3 className="text-sm sm:text-base font-extrabold font-display text-[#1A1D21]">
                     {adv.title}
                   </h3>
-                  <p className="text-xs text-[#5B6488] leading-relaxed">{adv.desc}</p>
+                  <p className="text-xs text-[#646C77] leading-relaxed">{adv.desc}</p>
                 </div>
               );
             })}
@@ -530,16 +540,16 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       {/* ================================================================= */}
       {/* F. SECTION TARIFS (3 OFFRES CÔTE À CÔTE : SIMPLE / PRO / PRO+)    */}
       {/* ================================================================= */}
-      <section id="tarifs" className="py-14 sm:py-18">
+      <section id="tarifs" className="py-14 sm:py-18 bg-[#F8F7F6]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#E9FBF3] text-[#0F7A4F] border border-[#3DDC97]/35 text-[11px] font-extrabold uppercase">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F1EE] text-[#1A1D21] border border-[#E6E1DB] text-[11px] font-bold uppercase tracking-wide">
               Plans Vendeurs • Paiement unique
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#0B1640]">
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1A1D21]">
               Choisissez le plan adapté à votre ambition
             </h2>
-            <p className="text-xs sm:text-sm text-[#5B6488]">
+            <p className="text-xs sm:text-sm text-[#646C77]">
               Démarrez gratuitement ou passez au niveau supérieur avec Lukao Academy — sans abonnement mensuel.
             </p>
           </div>
@@ -549,36 +559,36 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <div className="bg-white rounded-3xl p-6 border border-[#E5E7EB] shadow-card flex flex-col justify-between space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-extrabold font-display text-[#0B1640]">
+                  <span className="text-sm font-extrabold font-display text-[#1A1D21]">
                     Vendeur Simple
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F8FAFC] text-[#5B6488] border border-[#E5E7EB]">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F3F4F6] text-[#4B525C] border border-[#E5E7EB]">
                     Gratuit
                   </span>
                 </div>
                 <div>
-                  <div className="text-3xl font-extrabold font-display text-[#0B1640] tabular-nums">
+                  <div className="text-3xl font-extrabold font-display text-[#1A1D21] tabular-nums">
                     0 FCFA
                   </div>
-                  <span className="text-xs text-[#5B6488]">
+                  <span className="text-xs text-[#646C77]">
                     Idéal pour découvrir la plateforme
                   </span>
                 </div>
-                <ul className="space-y-2.5 text-xs text-[#0B1640] pt-2 border-t border-[#F1F5F9]">
+                <ul className="space-y-2.5 text-xs text-[#1A1D21] pt-2 border-t border-[#F3F4F6]">
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#4B525C] shrink-0 mt-0.5" />
                     <span>Accès au catalogue produits et suivi des commandes en temps réel</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#4B525C] shrink-0 mt-0.5" />
                     <span>Commissions et conditions standards en FCFA</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#4B525C] shrink-0 mt-0.5" />
                     <span>Retraits hebdomadaires classiques (Wave, Orange Money, Free)</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#4B525C] shrink-0 mt-0.5" />
                     <span>Support client standard (+221 78 424 31 60)</span>
                   </li>
                 </ul>
@@ -586,53 +596,53 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onOpenAuth("signup")}
-                className="w-full py-3 rounded-2xl border-2 border-[#0B1640] text-[#0B1640] hover:bg-[#0B1640] hover:text-white font-extrabold text-xs sm:text-sm transition-colors"
+                className="w-full py-3 rounded-2xl border border-[#1A1D21] text-[#1A1D21] hover:bg-[#1A1D21] hover:text-white font-extrabold text-xs sm:text-sm transition-colors"
               >
                 Démarrer gratuitement
               </button>
             </div>
 
             {/* 2. VENDEUR PRO (25 000 FCFA) */}
-            <div className="bg-white rounded-3xl p-6 border-2 border-[#0B1640] shadow-lg flex flex-col justify-between space-y-6 relative">
+            <div className="bg-white rounded-3xl p-6 border-2 border-[#1A1D21] shadow-lg flex flex-col justify-between space-y-6 relative">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-extrabold font-display text-[#0B1640] inline-flex items-center gap-1.5">
-                    <Crown className="w-4 h-4 text-[#0F7A4F]" />
+                  <span className="text-sm font-extrabold font-display text-[#1A1D21] inline-flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 text-[#1A1D21]" />
                     <span>Vendeur Pro</span>
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B1640] text-[#3DDC97]">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1D21] text-white">
                     Populaire
                   </span>
                 </div>
                 <div>
-                  <div className="text-3xl font-extrabold font-display text-[#0B1640] tabular-nums">
+                  <div className="text-3xl font-extrabold font-display text-[#1A1D21] tabular-nums">
                     25 000 FCFA
                   </div>
-                  <span className="text-xs font-semibold text-[#0F7A4F]">
+                  <span className="text-xs font-medium text-[#646C77]">
                     Paiement unique • Aucun abonnement récurrent
                   </span>
                 </div>
-                <ul className="space-y-2.5 text-xs text-[#0B1640] pt-2 border-t border-[#F1F5F9]">
+                <ul className="space-y-2.5 text-xs text-[#1A1D21] pt-2 border-t border-[#F3F4F6]">
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
                     <span>
                       <strong>Mêmes niveaux de commissions et gains élevés</strong> que Vendeur Pro+
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Users className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <Users className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
                     <span>
                       Accès à la <strong>communauté d&apos;entrepreneurs Lukao Academy</strong> pour partager idées et retours d&apos;expérience
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Zap className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <Zap className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
                     <span>
                       Option de <strong>versement urgent hebdomadaire</strong> (1 fois / semaine)
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
                     <span>Badge &amp; statut officiel <strong>Vendeur Pro</strong></span>
                   </li>
                 </ul>
@@ -640,53 +650,53 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onOpenAuth("signup")}
-                className="w-full py-3 rounded-2xl bg-[#3DDC97] hover:bg-[#2BC583] text-[#0B1640] font-extrabold text-xs sm:text-sm transition-colors"
+                className="w-full py-3 rounded-2xl bg-[#E53935] hover:bg-[#C62828] text-white font-extrabold text-xs sm:text-sm transition-colors"
               >
                 Choisir Vendeur Pro
               </button>
             </div>
 
             {/* 3. VENDEUR PRO+ (50 000 FCFA) */}
-            <div className="bg-[#0B1640] text-white rounded-3xl p-6 border-2 border-[#3DDC97] shadow-xl flex flex-col justify-between space-y-6">
+            <div className="bg-[#1A1D21] text-white rounded-3xl p-6 border border-[#343A42] shadow-xl flex flex-col justify-between space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-extrabold font-display text-white inline-flex items-center gap-1.5">
-                    <GraduationCap className="w-4 h-4 text-[#3DDC97]" />
+                    <GraduationCap className="w-4 h-4 text-white/90" />
                     <span>Vendeur Pro+</span>
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#3DDC97] text-[#0B1640]">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#E53935] text-white">
                     Complet A à Z
                   </span>
                 </div>
                 <div>
-                  <div className="text-3xl font-extrabold font-display text-[#3DDC97] tabular-nums">
+                  <div className="text-3xl font-extrabold font-display text-white tabular-nums">
                     50 000 FCFA
                   </div>
-                  <span className="text-xs text-white/75">
+                  <span className="text-xs text-white/70">
                     Paiement unique • Formation &amp; coaching inclus
                   </span>
                 </div>
-                <ul className="space-y-2.5 text-xs text-white/90 pt-2 border-t border-white/15">
+                <ul className="space-y-2.5 text-xs text-white/85 pt-2 border-t border-white/15">
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#3DDC97] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-white/75 shrink-0 mt-0.5" />
                     <span>
                       <strong>Mêmes niveaux de commissions et gains élevés</strong> que Vendeur Pro + versement urgent hebdomadaire
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Users className="w-4 h-4 text-[#3DDC97] shrink-0 mt-0.5" />
+                    <Users className="w-4 h-4 text-white/75 shrink-0 mt-0.5" />
                     <span>
                       Accès à la <strong>communauté d&apos;entrepreneurs Lukao Academy</strong>
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <GraduationCap className="w-4 h-4 text-[#3DDC97] shrink-0 mt-0.5" />
+                    <GraduationCap className="w-4 h-4 text-white/75 shrink-0 mt-0.5" />
                     <span>
                       <strong>Formation complète de A à Z</strong> pour comprendre le fonctionnement et vendre plus facilement
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Calendar className="w-4 h-4 text-[#3DDC97] shrink-0 mt-0.5" />
+                    <Calendar className="w-4 h-4 text-white/75 shrink-0 mt-0.5" />
                     <span>
                       <strong>Accès chaque dimanche aux séances</strong> (en présentiel ou en cours en ligne)
                     </span>
@@ -696,7 +706,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onOpenAuth("signup")}
-                className="w-full py-3 rounded-2xl bg-[#3DDC97] hover:bg-[#2BC583] text-[#0B1640] font-extrabold text-xs sm:text-sm transition-colors"
+                className="w-full py-3 rounded-2xl bg-[#E53935] hover:bg-[#C62828] text-white font-extrabold text-xs sm:text-sm transition-colors"
               >
                 Choisir Vendeur Pro+
               </button>
@@ -704,10 +714,10 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
           </div>
 
           {/* Encart passage Vendeur Pro -> Vendeur Pro+ */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#E9FBF3] border border-[#3DDC97]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#F4F1EE] border border-[#E6E1DB] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#0F7A4F] shrink-0 mt-0.5" />
-              <p className="text-[#0B1640] leading-relaxed">
+              <Sparkles className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
+              <p className="text-[#1A1D21] leading-relaxed">
                 <strong>Déjà Vendeur Pro (25 000 FCFA) ?</strong> Vous pouvez passer au plan{" "}
                 <strong>Vendeur Pro+</strong> à tout moment en payant uniquement la différence de{" "}
                 <strong>25 000 FCFA de complément</strong>.
@@ -716,7 +726,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("login")}
-              className="px-4 py-2 rounded-xl bg-[#0B1640] text-white font-extrabold shrink-0 hover:bg-[#16224F] transition-colors"
+              className="px-4 py-2 rounded-xl bg-[#1A1D21] text-white font-extrabold shrink-0 hover:bg-[#252930] transition-colors"
             >
               Connexion
             </button>
@@ -730,10 +740,10 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       <section id="faq" className="py-14 sm:py-18 bg-white border-t border-[#E5E7EB]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="text-center space-y-2">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F8FAFC] text-[#0B1640] border border-[#E5E7EB] text-[11px] font-extrabold uppercase">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5F6F8] text-[#1A1D21] border border-[#E5E7EB] text-[11px] font-extrabold uppercase">
               Questions fréquentes
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#0B1640]">
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#1A1D21]">
               Tout savoir avant de commencer
             </h2>
           </div>
@@ -744,22 +754,22 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               return (
                 <div
                   key={item.q}
-                  className="rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] overflow-hidden"
+                  className="rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] overflow-hidden"
                 >
                   <button
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 font-extrabold text-xs sm:text-sm text-[#0B1640]"
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 font-extrabold text-xs sm:text-sm text-[#1A1D21]"
                   >
                     <span>{item.q}</span>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 text-[#5B6488] transition-transform ${
+                      className={`w-4 h-4 shrink-0 text-[#646C77] transition-transform ${
                         isOpen ? "rotate-180" : ""
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-4 text-xs sm:text-sm text-[#5B6488] leading-relaxed border-t border-[#E5E7EB]/70 pt-3 bg-white">
+                    <div className="px-5 pb-4 text-xs sm:text-sm text-[#646C77] leading-relaxed border-t border-[#E5E7EB]/70 pt-3 bg-white">
                       {item.a}
                     </div>
                   )}
@@ -771,15 +781,15 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       </section>
 
       {/* ================================================================= */}
-      {/* H. BANNIÈRE FINALE & PIED DE PAGE (#0B1640)                       */}
+      {/* H. BANNIÈRE FINALE & PIED DE PAGE (#1A1D21)                       */}
       {/* ================================================================= */}
-      <footer className="bg-[#0B1640] text-white mt-auto">
+      <footer className="bg-[#1A1D21] text-white mt-auto">
         {/* Bannière CTA finale */}
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
             <h2 className="text-2xl sm:text-3xl font-extrabold font-display">
               Prêt à encaisser vos premiers gains en{" "}
-              <span className="text-[#3DDC97]">FCFA</span> ?
+              <span className="text-[#E53935]">FCFA</span> ?
             </h2>
             <p className="text-xs sm:text-sm text-white/75">
               Créez votre compte Lukao.SN gratuitement dès aujourd&apos;hui et accédez à notre logistique clé en main au Sénégal.
@@ -789,7 +799,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("signup")}
-              className="px-6 py-3 rounded-2xl bg-[#3DDC97] hover:bg-[#2BC583] text-[#0B1640] font-extrabold text-sm transition-colors"
+              className="px-6 py-3 rounded-2xl bg-[#E53935] hover:bg-[#C62828] text-white font-extrabold text-sm transition-colors"
             >
               Créer un compte
             </button>
@@ -807,8 +817,13 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#3DDC97] text-[#0B1640] font-black font-display flex items-center justify-center">
-                L
+              <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center overflow-hidden shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icon-192.png"
+                  alt="Logo Lukao"
+                  className="w-full h-full object-contain p-0.5"
+                />
               </div>
               <span className="font-extrabold font-display text-base">Lukao.SN</span>
             </div>
@@ -823,7 +838,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             </span>
             <div className="flex flex-col gap-1.5 text-white/75">
               {navLinks.map((item) => (
-                <a key={item.href} href={item.href} className="hover:text-[#3DDC97]">
+                <a key={item.href} href={item.href} className="hover:text-[#E53935]">
                   {item.label}
                 </a>
               ))}
@@ -838,7 +853,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               href="https://wa.me/221784243160"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-2 text-[#3DDC97] font-bold hover:underline"
+              className="flex items-center gap-2 text-[#E53935] font-bold hover:underline"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               <span>WhatsApp / Tél : +221 78 424 31 60</span>

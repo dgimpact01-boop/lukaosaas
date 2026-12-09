@@ -122,7 +122,7 @@ export function CatalogueView({
             onClick={() => setActiveCategory(cat)}
             className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors font-bold ${activeCategory === cat
               ? "bg-nuit text-white shadow-xs"
-              : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC] border border-[#E5E7EB]"
+              : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F5F6F8] border border-[#E5E7EB]"
               }`}
           >
             {cat}
@@ -139,7 +139,7 @@ export function CatalogueView({
               <Clock className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 uppercase">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-menthe-50 text-menthe-700 border border-menthe/30 uppercase">
                 Validation en cours • Lukao.SN
               </span>
               <h3 className="text-sm sm:text-base font-extrabold font-display text-nuit">
@@ -158,7 +158,7 @@ export function CatalogueView({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold inline-flex items-center gap-1.5"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>WhatsApp (+221 78 424 31 60)</span>
@@ -169,7 +169,7 @@ export function CatalogueView({
                 )}&body=${encodeURIComponent(
                   `Bonjour l'équipe Lukao.SN, mon compte (${userEmail || "nouveau compte"}) est en attente de validation. Merci de m'aider à activer mon accès.`
                 )}`}
-                className="px-3.5 py-2 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-nuit font-bold inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] text-nuit font-bold inline-flex items-center gap-1.5"
               >
                 <Mail className="w-3.5 h-3.5 text-nuit-500" />
                 <span>lukaoacademy@gmail.com</span>
@@ -191,7 +191,7 @@ export function CatalogueView({
                     <div className="h-3 w-full bg-[#E2E8F0] rounded-lg" />
                   </div>
                 </div>
-                <div className="bg-[#F8FAFC] rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
+                <div className="bg-[#F5F6F8] rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
                   <div className="h-8 bg-[#E2E8F0] rounded-lg" />
                   <div className="h-8 bg-menthe-50 rounded-lg" />
                   <div className="h-8 bg-[#E2E8F0] rounded-lg" />
@@ -233,7 +233,7 @@ export function CatalogueView({
                     return profileSrc ? (
                       <div
                         onClick={() => onOpenMarketingKit(prod)}
-                        className="w-16 h-16 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F8FAFC] cursor-pointer shadow-2xs"
+                        className="w-16 h-16 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8] cursor-pointer shadow-2xs"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -276,7 +276,7 @@ export function CatalogueView({
                 </div>
 
                 {/* Grille financière à 3 colonnes : Prix conseillé | Gain comparatif | Prix plancher */}
-                <div className="bg-[#F8FAFC] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center items-center">
+                <div className="bg-[#F5F6F8] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center items-center">
                   <div>
                     <span className="text-[10px] font-semibold text-nuit-400 block mb-0.5">
                       Prix conseillé
@@ -317,7 +317,7 @@ export function CatalogueView({
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     onClick={() => onOpenMarketingKit(prod)}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-white hover:bg-[#F8FAFC] text-nuit border border-[#E5E7EB] shadow-2xs transition-all active:scale-95"
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-white hover:bg-[#F5F6F8] text-nuit border border-[#E5E7EB] shadow-2xs transition-all active:scale-95"
                   >
                     <ImageIcon className="w-3.5 h-3.5 text-nuit-500" />
                     <span>Médias Marketing</span>
@@ -333,7 +333,7 @@ export function CatalogueView({
                   ) : (
                     <button
                       onClick={() => onOrderProduct(prod)}
-                      className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-menthe hover:bg-menthe-600 text-nuit shadow-2xs transition-all active:scale-95"
+                      className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-menthe hover:bg-menthe-600 text-white shadow-2xs transition-all active:scale-95"
                     >
                       <Plus className="w-4 h-4 stroke-[3]" />
                       <span>+ Commander</span>

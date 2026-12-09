@@ -36,6 +36,7 @@ import {
   sendOrderEmailNotification,
   sendAccountApprovedEmail,
 } from "@/lib/notifications/emailService";
+import { notifyTelegramNewOrder } from "@/lib/notifications/telegramService";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   DEFAULT_ADMIN_PERMISSIONS,
@@ -77,11 +78,14 @@ export default function DashboardPage() {
   >("login");
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [authInfoMessage, setAuthInfoMessage] = useState<string | null>(null);
+  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
   const [currentProfile, setCurrentProfile] = useState<TeamMember | null>(null);
   const [accessToken, setAccessToken] = useState<string | undefined>(undefined);
 
   const [activeRole, setActiveRole] = useState<UserRole>("revendeur");
   const [currentTab, setCurrentTab] = useState<string>("dashboard");
+  const [driverTab, setDriverTab] = useState<"tournee" | "cash" | "profil">("tournee");
+  const [adminTab, setAdminTab] = useState<"commandes" | "catalogue" | "versements" | "equipe">("commandes");
 
   // État synchronisé en temps réel avec Supabase (PostgreSQL + Realtime)
   const [orders, setOrders] = useState<Order[]>([]);
@@ -125,13 +129,33 @@ export default function DashboardPage() {
         return;
       }
 
+      const { profile } = await fetchCurrentUserProfile();
+
+      // Sécurité : si la session Auth existe mais la ligne public.profiles a été supprimée,
+      // déconnecter automatiquement et renvoyer vers la connexion avec "Ce compte n'existe plus."
+      if (!profile) {
+        await supabase.auth.signOut();
+        setIsAuthenticated(false);
+        setCurrentProfile(null);
+        setAccessToken(undefined);
+        setOrders([]);
+        setProducts([]);
+        setTeam([]);
+        setNotifications([]);
+        setAuthInfoMessage(null);
+        setAuthErrorMessage("Ce compte n'existe plus.");
+        setAuthInitialMode("login");
+        setShowAuthScreen(true);
+        setAuthLoading(false);
+        return;
+      }
+
       setIsAuthenticated(true);
       setAccessToken(session.access_token);
-
-      const { profile } = await fetchCurrentUserProfile();
+      setAuthErrorMessage(null);
       setCurrentProfile(profile);
 
-      if (profile && profile.status !== "suspendu") {
+      if (profile.status !== "suspendu") {
         setActiveRole(mapRoleToUserRole(profile.role));
         if (profile.status === "actif") {
           setDataLoading(true);
@@ -168,14 +192,26 @@ export default function DashboardPage() {
       if (refCode) {
         window.localStorage.setItem("lukao_ref_code", refCode);
       }
+      const pendingTs = Number(window.localStorage.getItem("lukao_pending_recovery") || "0");
+      const hasRecentPendingRecovery =
+        pendingTs > 0 && Date.now() - pendingTs < 60 * 60 * 1000;
       const isRecoveryUrl =
         hash.includes("type=recovery") ||
-        searchParams.get("type") === "recovery";
+        searchParams.get("type") === "recovery" ||
+        window.sessionStorage.getItem("lukao_password_recovery") === "1" ||
+        (Boolean(searchParams.get("code")) && hasRecentPendingRecovery);
 
       if (isRecoveryUrl) {
+        window.sessionStorage.setItem("lukao_password_recovery", "1");
         setIsPasswordRecovery(true);
         setAuthInitialMode("reset_password");
         setShowAuthScreen(true);
+
+        const tokenHash = searchParams.get("token_hash");
+        if (tokenHash && searchParams.get("type") === "recovery") {
+          const sb = getSupabaseBrowserClient();
+          void sb.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+        }
       }
     }
 
@@ -186,9 +222,13 @@ export default function DashboardPage() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
+        if (typeof window !== "undefined") {
+          window.sessionStorage.setItem("lukao_password_recovery", "1");
+        }
         setIsPasswordRecovery(true);
         setAuthInitialMode("reset_password");
         setShowAuthScreen(true);
+        setAuthLoading(false);
         return;
       }
 
@@ -279,6 +319,25 @@ export default function DashboardPage() {
                 });
               }
             }
+          } else if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string } | null)?.id;
+            if (deletedId) {
+              setTeam((prev) => prev.filter((m) => m.id !== deletedId));
+              if (currentProfile && deletedId === currentProfile.id) {
+                void supabase.auth.signOut();
+                setIsAuthenticated(false);
+                setCurrentProfile(null);
+                setAccessToken(undefined);
+                setOrders([]);
+                setProducts([]);
+                setTeam([]);
+                setNotifications([]);
+                setAuthInfoMessage(null);
+                setAuthErrorMessage("Ce compte n'existe plus.");
+                setAuthInitialMode("login");
+                setShowAuthScreen(true);
+              }
+            }
           }
         }
       )
@@ -311,12 +370,17 @@ export default function DashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-nuit text-menthe flex items-center justify-center font-black font-display text-xl">
-          L
+      <div className="min-h-screen bg-[#F5F6F8] flex flex-col items-center justify-center gap-3">
+        <div className="w-14 h-14 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center overflow-hidden p-1 shadow-xs">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon-192.png"
+            alt="Logo LUKAO"
+            className="w-full h-full object-contain"
+          />
         </div>
         <div className="flex items-center gap-2 text-xs font-bold text-nuit-500">
-          <Loader2 className="w-4 h-4 animate-spin text-menthe-700" />
+          <Loader2 className="w-4 h-4 animate-spin text-nuit" />
           <span>Connexion sécurisée à Lukao...</span>
         </div>
       </div>
@@ -327,26 +391,19 @@ export default function DashboardPage() {
     return (
       <AuthGate
         initialMode="reset_password"
-        onBackToLanding={() => {
-          setIsPasswordRecovery(false);
-          setShowAuthScreen(false);
-          if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", window.location.pathname);
-          }
-        }}
         onPasswordResetComplete={() => {
-          setIsPasswordRecovery(false);
-          setIsAuthenticated(false);
-          setAuthInitialMode("login");
-          setAuthInfoMessage(
-            "Votre nouveau mot de passe a été enregistré avec succès ! Connectez-vous maintenant."
-          );
-          setShowAuthScreen(true);
           if (typeof window !== "undefined") {
+            window.sessionStorage.removeItem("lukao_password_recovery");
+            window.localStorage.removeItem("lukao_pending_recovery");
             window.history.replaceState(null, "", window.location.pathname);
           }
+          setIsPasswordRecovery(false);
+          void loadSessionAndData();
         }}
-        onAuthenticated={() => void loadSessionAndData()}
+        onAuthenticated={() => {
+          setIsPasswordRecovery(false);
+          void loadSessionAndData();
+        }}
       />
     );
   }
@@ -357,6 +414,7 @@ export default function DashboardPage() {
         <LandingPage
           onOpenAuth={(tab) => {
             setAuthInfoMessage(null);
+            setAuthErrorMessage(null);
             setAuthInitialMode(tab);
             setShowAuthScreen(true);
             if (typeof window !== "undefined") {
@@ -370,8 +428,10 @@ export default function DashboardPage() {
       <AuthGate
         initialMode={authInitialMode}
         initialInfoMessage={authInfoMessage}
+        initialErrorMessage={authErrorMessage}
         onBackToLanding={() => {
           setAuthInfoMessage(null);
+          setAuthErrorMessage(null);
           setShowAuthScreen(false);
           if (typeof window !== "undefined") {
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -379,6 +439,7 @@ export default function DashboardPage() {
         }}
         onAuthenticated={() => {
           setAuthInfoMessage(null);
+          setAuthErrorMessage(null);
           void loadSessionAndData();
         }}
       />
@@ -450,7 +511,7 @@ export default function DashboardPage() {
     const enrichedOrder: Order = {
       ...newOrder,
       vendorName:
-        newOrder.vendorName || currentProfile?.name || "Moussa Diop",
+        newOrder.vendorName || currentProfile?.name || "Vendeur",
     };
 
     setOrders((prev) => [enrichedOrder, ...prev]);
@@ -475,6 +536,7 @@ export default function DashboardPage() {
     });
 
     void sendOrderEmailNotification(enrichedOrder, "ORDER_CREATED", accessToken);
+    notifyTelegramNewOrder(enrichedOrder);
 
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -617,7 +679,9 @@ export default function DashboardPage() {
 
   const handleUpdateTeamMember = (
     memberId: string,
-    patch: Partial<Pick<TeamMember, "status" | "permissions" | "vendorTier">>
+    patch: Partial<
+      Pick<TeamMember, "status" | "permissions" | "vendorTier" | "telegramChatId">
+    >
   ) => {
     const existing = team.find((m) => m.id === memberId);
 
@@ -634,6 +698,9 @@ export default function DashboardPage() {
     setTeam((prev) =>
       prev.map((m) => (m.id === memberId ? { ...m, ...patch } : m))
     );
+    if (currentProfile && memberId === currentProfile.id) {
+      setCurrentProfile((prev) => (prev ? { ...prev, ...patch } : prev));
+    }
     void updateTeamMemberInSupabase(memberId, patch);
 
     // Si le Super-Admin valide un compte en_attente -> e-mail de confirmation d'accès
@@ -703,8 +770,8 @@ export default function DashboardPage() {
   const currentVendorTier = currentProfile?.vendorTier || "simple";
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] relative">
-      {/* Barre latérale Desktop (Bleu nuit #0B1640) — masquée sur mobile */}
+    <div className="flex min-h-screen lg:h-screen lg:overflow-hidden bg-[#F8F7F6] relative">
+      {/* Barre latérale Desktop fixe (h-screen, défilement indépendant) — masquée sur mobile */}
       <Sidebar
         activeRole={activeRole}
         onRoleChange={(r) => {
@@ -712,12 +779,43 @@ export default function DashboardPage() {
         }}
         isOpenMobile={false}
         onCloseMobile={() => {}}
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
+        currentTab={
+          activeRole === "livreur"
+            ? `driver-${driverTab}`
+            : activeRole === "admin" || activeRole === "admin_ops"
+            ? `admin-${adminTab}`
+            : currentTab
+        }
+        onSelectTab={(tab) => {
+          if (tab === "driver-tournee") {
+            setDriverTab("tournee");
+          } else if (tab === "driver-cash") {
+            setDriverTab("cash");
+          } else if (tab === "driver-profil") {
+            setDriverTab("profil");
+          } else if (tab === "admin-commandes") {
+            setAdminTab("commandes");
+          } else if (tab === "admin-catalogue") {
+            setAdminTab("catalogue");
+          } else if (tab === "admin-versements") {
+            setAdminTab("versements");
+          } else if (tab === "admin-equipe") {
+            setAdminTab("equipe");
+          } else {
+            setCurrentTab(tab);
+          }
+        }}
+        canSwitchRole={isRealSuperAdmin}
+        canManagePayouts={
+          activeRole === "admin" || effectiveAdminPermissions.manageVendorPayouts
+        }
+        userName={currentProfile?.name || "Vendeur"}
+        vendorTier={currentVendorTier}
+        onSignOut={() => void handleSignOut()}
       />
 
-      {/* Contenu principal */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      {/* Zone principale à droite (défilement indépendant souris & clavier sur desktop) */}
+      <div className="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden">
         <Topbar
           onToggleMobileMenu={() => {}}
           activeRole={activeRole}
@@ -737,12 +835,16 @@ export default function DashboardPage() {
           onMarkAllRead={handleMarkAllRead}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-4xl w-full mx-auto space-y-5 pb-28 lg:pb-8">
+        <main
+          tabIndex={0}
+          className="flex-1 min-h-0 lg:overflow-y-auto lg:overscroll-contain p-4 sm:p-6 lg:p-8 pb-28 lg:pb-10 focus:outline-none"
+        >
+          <div className="max-w-6xl w-full mx-auto space-y-5 lg:space-y-6">
           {/* Bandeau non-bloquant si compte en_attente : permet de naviguer sur Gains, Suivi & Profil tout en gardant le catalogue flouté */}
           {isPendingValidation && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="p-3.5 rounded-2xl bg-menthe-50 border border-menthe/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <Clock className="w-4 h-4 text-menthe-700 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-extrabold text-nuit block">
                     Compte en attente de validation Lukao.SN
@@ -759,7 +861,7 @@ export default function DashboardPage() {
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-xl bg-menthe text-nuit font-extrabold inline-flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-xl bg-menthe text-white font-extrabold inline-flex items-center gap-1"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>Support</span>
@@ -789,10 +891,115 @@ export default function DashboardPage() {
           {/* 1. ESPACE REVENDEUR */}
           {activeRole === "revendeur" && (
             <>
-              {(currentTab === "dashboard" ||
-                currentTab === "orders" ||
-                currentTab.startsWith("orders-")) && (
-                <div className="space-y-4 animate-in fade-in duration-150">
+              {currentTab === "dashboard" && (
+                <div className="space-y-5 animate-in fade-in duration-150">
+                  {/* Accueil personnalisé Desktop + Boutons d'action rapides */}
+                  <div className="hidden lg:flex items-center justify-between gap-4 bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-2xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h1 className="text-xl font-extrabold font-display text-nuit tracking-tight">
+                          Bonjour, {currentProfile?.name || "Vendeur"}
+                        </h1>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#F4F1EE] text-nuit border border-[#E6E1DB]">
+                          {currentVendorTier === "pro" ? "Plan Pro" : "Plan (S)"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-nuit-500 mt-1">
+                        Pilotez vos ventes, suivez vos commandes en temps réel et encaissez vos gains en FCFA.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCurrentTab("catalog")}
+                        className="px-4 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-white text-xs font-extrabold shadow-xs transition-colors"
+                      >
+                        Ouvrir le catalogue
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeCatalogProducts.length > 0 && !isPendingValidation) {
+                            setMarketingProduct(activeCatalogProducts[0]);
+                          } else {
+                            setCurrentTab("catalog");
+                          }
+                        }}
+                        className="px-4 py-2.5 rounded-xl bg-[#F4F1EE] hover:bg-[#EAE5DF] border border-[#E6E1DB] text-nuit text-xs font-extrabold transition-colors"
+                      >
+                        Partager un produit
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Grille 2 colonnes sur Desktop : Gauche = Indicateurs + Commandes récentes | Droite = Carte sombre #1A1D21 gains à recevoir */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <div className="lg:col-span-7 space-y-5 order-2 lg:order-1 min-w-0">
+                      <VendorFinancialCards
+                        payableAmount={vendorPayableAmount}
+                        pendingAmount={vendorPendingAmount}
+                        vendorTier={currentVendorTier}
+                      />
+                      <OrdersRealtimeFeed
+                        orders={periodOrders}
+                        onSelectOrder={setSelectedOrder}
+                      />
+                    </div>
+
+                    <div className="lg:col-span-5 space-y-5 order-1 lg:order-2 min-w-0">
+                      <PeriodAnalyticsCard
+                        role="revendeur"
+                        periodOrders={periodOrders}
+                        selection={periodSelection}
+                        onChangeSelection={setPeriodSelection}
+                        vendorTier={currentVendorTier}
+                        onOpenUpgradePro={() => setIsUpgradeProOpen(true)}
+                      />
+
+                      <div className="hidden lg:block bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-2xs space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-nuit uppercase tracking-wider">
+                            Raccourcis Vendeur
+                          </span>
+                          <span className="text-[11px] font-semibold text-nuit-400">
+                            Dakar 0 FCFA • Régions 2 000 FCFA
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setCurrentTab("gains")}
+                            className="p-3 rounded-xl bg-[#F8F7F6] hover:bg-[#F4F1EE] border border-[#E5E7EB] text-left transition-colors"
+                          >
+                            <span className="text-xs font-extrabold text-nuit block">
+                              Ventes &amp; Gains
+                            </span>
+                            <span className="text-[11px] text-nuit-500 mt-0.5 block">
+                              Historique &amp; parrainage
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCurrentTab("orders")}
+                            className="p-3 rounded-xl bg-[#F8F7F6] hover:bg-[#F4F1EE] border border-[#E5E7EB] text-left transition-colors"
+                          >
+                            <span className="text-xs font-extrabold text-nuit block">
+                              Toutes mes commandes
+                            </span>
+                            <span className="text-[11px] text-nuit-500 mt-0.5 block">
+                              Suivi complet en direct
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(currentTab === "orders" || currentTab.startsWith("orders-")) && (
+                <div className="space-y-5 animate-in fade-in duration-150">
                   <PeriodAnalyticsCard
                     role="revendeur"
                     periodOrders={periodOrders}
@@ -800,11 +1007,6 @@ export default function DashboardPage() {
                     onChangeSelection={setPeriodSelection}
                     vendorTier={currentVendorTier}
                     onOpenUpgradePro={() => setIsUpgradeProOpen(true)}
-                  />
-                  <VendorFinancialCards
-                    payableAmount={vendorPayableAmount}
-                    pendingAmount={vendorPendingAmount}
-                    vendorTier={currentVendorTier}
                   />
                   <OrdersRealtimeFeed
                     orders={periodOrders}
@@ -857,6 +1059,33 @@ export default function DashboardPage() {
                   referralsCount={referralsCount}
                   proReferralsCount={proReferralsCount}
                   referralBonuses={referralBonuses}
+                  onSaveTelegramChatId={async (chatId) => {
+                    if (!currentProfile) return false;
+                    const updated = await updateTeamMemberInSupabase(currentProfile.id, {
+                      telegramChatId: chatId,
+                    });
+                    if (updated) {
+                      setCurrentProfile(updated);
+                      setTeam((prev) =>
+                        prev.map((m) => (m.id === updated.id ? updated : m))
+                      );
+                      return true;
+                    }
+                    return false;
+                  }}
+                  onSyncedTelegramChatId={(chatId) => {
+                    if (!currentProfile) return;
+                    setCurrentProfile((prev) =>
+                      prev ? { ...prev, telegramChatId: chatId } : prev
+                    );
+                    setTeam((prev) =>
+                      prev.map((m) =>
+                        m.id === currentProfile.id
+                          ? { ...m, telegramChatId: chatId }
+                          : m
+                      )
+                    );
+                  }}
                 />
               )}
             </>
@@ -875,6 +1104,35 @@ export default function DashboardPage() {
               }}
               currentUser={currentProfile}
               canSwitchRole={isRealSuperAdmin}
+              activeTab={driverTab}
+              onChangeTab={setDriverTab}
+              onSaveTelegramChatId={async (chatId) => {
+                if (!currentProfile) return false;
+                const updated = await updateTeamMemberInSupabase(currentProfile.id, {
+                  telegramChatId: chatId,
+                });
+                if (updated) {
+                  setCurrentProfile(updated);
+                  setTeam((prev) =>
+                    prev.map((m) => (m.id === updated.id ? updated : m))
+                  );
+                  return true;
+                }
+                return false;
+              }}
+              onSyncedTelegramChatId={(chatId) => {
+                if (!currentProfile) return;
+                setCurrentProfile((prev) =>
+                  prev ? { ...prev, telegramChatId: chatId } : prev
+                );
+                setTeam((prev) =>
+                  prev.map((m) =>
+                    m.id === currentProfile.id
+                      ? { ...m, telegramChatId: chatId }
+                      : m
+                  )
+                );
+              }}
             />
           )}
 
@@ -892,6 +1150,7 @@ export default function DashboardPage() {
               onUpdateTeamMember={handleUpdateTeamMember}
               onDeleteTeamMember={(id) => void handleDeleteTeamMember(id)}
               onUpdateOrder={handleUpdateOrder}
+              onSelectOrder={setSelectedOrder}
               onUpdateProduct={handleUpdateProduct}
               onAddProduct={handleAddProduct}
               onDeleteProduct={handleDeleteProduct}
@@ -901,8 +1160,11 @@ export default function DashboardPage() {
               isSuperAdmin={activeRole === "admin"}
               currentUserId={currentProfile?.id}
               permissions={effectiveAdminPermissions}
+              activeTab={adminTab}
+              onChangeTab={setAdminTab}
             />
           )}
+          </div>
         </main>
       </div>
 

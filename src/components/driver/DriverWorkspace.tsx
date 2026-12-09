@@ -30,6 +30,7 @@ import { CashRemittance } from "@/types/driver";
 import { DriverBottomNav, DriverTab } from "./DriverBottomNav";
 import { PeriodAnalyticsCard } from "@/components/dashboard/PeriodAnalyticsCard";
 import { PeriodSelection } from "@/lib/format/period";
+import { TelegramSyncCard } from "@/components/profile/TelegramSyncCard";
 import { formatFCFA } from "@/lib/format/money";
 import { formatDateSN } from "@/lib/format/date";
 
@@ -42,6 +43,10 @@ interface DriverWorkspaceProps {
   onRoleChange: (role: UserRole) => void;
   currentUser?: TeamMember | null;
   canSwitchRole?: boolean;
+  activeTab?: DriverTab;
+  onChangeTab?: (tab: DriverTab) => void;
+  onSaveTelegramChatId?: (chatId: string) => Promise<boolean>;
+  onSyncedTelegramChatId?: (chatId: string) => void;
 }
 
 const CANCELLATION_REASONS = [
@@ -92,8 +97,17 @@ export function DriverWorkspace({
   onRoleChange,
   currentUser,
   canSwitchRole = false,
+  activeTab,
+  onChangeTab,
+  onSaveTelegramChatId,
+  onSyncedTelegramChatId,
 }: DriverWorkspaceProps) {
-  const [driverTab, setDriverTab] = useState<DriverTab>("tournee");
+  const [internalDriverTab, setInternalDriverTab] = useState<DriverTab>("tournee");
+  const driverTab: DriverTab = activeTab ?? internalDriverTab;
+  const setDriverTab = (tab: DriverTab) => {
+    setInternalDriverTab(tab);
+    if (onChangeTab) onChangeTab(tab);
+  };
   const [remittances, setRemittances] = useState<CashRemittance[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>("Toutes");
 
@@ -118,6 +132,26 @@ export function DriverWorkspace({
   const [remittedIds, setRemittedIds] = useState<string[]>([]);
   const [remitBanner, setRemitBanner] = useState<string | null>(null);
   const [emailCopied, setEmailCopied] = useState(false);
+  const [telegramChatIdInput, setTelegramChatIdInput] = useState(
+    currentUser?.telegramChatId || ""
+  );
+  const [savingTelegram, setSavingTelegram] = useState(false);
+  const [telegramSavedMsg, setTelegramSavedMsg] = useState<string | null>(null);
+
+  const handleSaveDriverTelegram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveTelegramChatId || savingTelegram) return;
+    setSavingTelegram(true);
+    setTelegramSavedMsg(null);
+    const ok = await onSaveTelegramChatId(telegramChatIdInput.trim());
+    setSavingTelegram(false);
+    setTelegramSavedMsg(
+      ok
+        ? "ID Telegram enregistré avec succès ✓"
+        : "Impossible d'enregistrer votre ID Telegram pour le moment."
+    );
+    setTimeout(() => setTelegramSavedMsg(null), 3500);
+  };
 
   // Compteurs filtrés sur la période sélectionnée
   const activeDeliveries = periodOrders.filter((o) => {
@@ -247,46 +281,6 @@ export function DriverWorkspace({
 
   return (
     <>
-      {/* Navigation horizontale sur Desktop */}
-      <div className="hidden lg:flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#E5E7EB] shadow-2xs w-fit">
-        <button
-          type="button"
-          onClick={() => setDriverTab("tournee")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            driverTab === "tournee"
-              ? "bg-nuit text-white shadow-xs"
-              : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-          }`}
-        >
-          <Truck className="w-4 h-4" />
-          <span>Tournée du jour ({activeDeliveries.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setDriverTab("cash")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            driverTab === "cash"
-              ? "bg-nuit text-white shadow-xs"
-              : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-          }`}
-        >
-          <Banknote className="w-4 h-4" />
-          <span>Historique &amp; Cash</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setDriverTab("profil")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            driverTab === "profil"
-              ? "bg-nuit text-white shadow-xs"
-              : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-          }`}
-        >
-          <Headphones className="w-4 h-4" />
-          <span>Profil Livreur</span>
-        </button>
-      </div>
-
       {/* ========================================================= */}
       {/* 1. ONGLET TOURNÉE DU JOUR                                 */}
       {/* ========================================================= */}
@@ -351,7 +345,7 @@ export function DriverWorkspace({
                 className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors font-bold ${
                   filterStatus === opt
                     ? "bg-nuit text-white shadow-2xs"
-                    : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC] border border-[#E5E7EB]"
+                    : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F5F6F8] border border-[#E5E7EB]"
                 }`}
               >
                 {opt}
@@ -434,12 +428,12 @@ export function DriverWorkspace({
                         </span>
                       )}
                       {status === "Confirmée" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-nuit-50 text-[#1A1D21] border border-nuit-200 shrink-0">
                           Confirmée
                         </span>
                       )}
                       {status === "En route" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
                           En route
                         </span>
                       )}
@@ -507,7 +501,7 @@ export function DriverWorkspace({
                     </div>
 
                     {/* Ligne 3 : Zone (Dakar Gratuit / Régions 2 000 FCFA) + Quartier & Repère */}
-                    <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] space-y-1.5 text-xs">
+                    <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#F1F5F9] space-y-1.5 text-xs">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                           isRegions
@@ -547,7 +541,7 @@ export function DriverWorkspace({
                       <div className="text-right shrink-0">
                         {isPrepaid ? (
                           <>
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-700 block">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-nuit block">
                               {order.paymentMethod === "wave"
                                 ? "Payé Wave (hors app)"
                                 : "Payé OM (hors app)"}
@@ -596,7 +590,7 @@ export function DriverWorkspace({
 
                     {/* Formulaire d'annulation (Motif obligatoire + Notes de précision) */}
                     {isCancelling && (
-                      <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-red-200 space-y-3 text-xs animate-in fade-in duration-150">
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6F8] border border-red-200 space-y-3 text-xs animate-in fade-in duration-150">
                         <div className="flex items-center justify-between">
                           <span className="font-extrabold text-nuit">
                             Annuler la commande {order.id}
@@ -676,7 +670,7 @@ export function DriverWorkspace({
                           onClick={() => handleAdvanceStatus(order)}
                           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-[0.99] ${
                             nextActionIsFinal
-                              ? "bg-menthe hover:bg-menthe-600 text-nuit"
+                              ? "bg-menthe hover:bg-menthe-600 text-white"
                               : "bg-nuit hover:bg-nuit-800 text-white"
                           }`}
                         >
@@ -746,7 +740,7 @@ export function DriverWorkspace({
             </div>
           )}
 
-          {/* Carte sombre Bleu nuit (#0B1640) */}
+          {/* Carte sombre Bleu nuit (#1A1D21) */}
           <div className="bg-nuit text-white rounded-3xl p-5 shadow-md space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -785,7 +779,7 @@ export function DriverWorkspace({
               type="button"
               disabled={cashToRemit <= 0}
               onClick={handleDeclareRemittance}
-              className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm shadow-xs transition-all active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-xs transition-all active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <Send className="w-4 h-4 stroke-[2.5]" />
               <span>
@@ -796,8 +790,8 @@ export function DriverWorkspace({
             </button>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 flex items-start gap-2.5 text-xs text-nuit">
-            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-nuit-50/80 border border-nuit-200 flex items-start gap-2.5 text-xs text-nuit">
+            <Info className="w-4 h-4 text-nuit shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Votre rémunération livreur est réglée hors application. Les commandes payées par <strong>Wave / Orange Money</strong> sont vérifiées manuellement hors plateforme par Lukao (0 FCFA à encaisser).
             </p>
@@ -898,7 +892,7 @@ export function DriverWorkspace({
                       className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full mt-1 ${
                         r.status === "valide"
                           ? "bg-menthe-50 text-menthe-700 border border-menthe/30"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                          : "bg-menthe-50 text-menthe-700 border border-menthe/30"
                       }`}
                     >
                       {r.status === "valide" ? "Validé" : "En attente"}
@@ -939,6 +933,15 @@ export function DriverWorkspace({
             </div>
           </div>
 
+          {/* Synchronisation Telegram 1 clic (@lukao_sn_bot) + saisie manuelle de secours */}
+          <TelegramSyncCard
+            profileId={currentUser?.id}
+            telegramChatId={currentUser?.telegramChatId}
+            role="livreur"
+            onSaveTelegramChatId={onSaveTelegramChatId}
+            onSyncedChatId={onSyncedTelegramChatId}
+          />
+
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-2xs space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -958,7 +961,7 @@ export function DriverWorkspace({
               href={SUPPORT_WHATSAPP_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm shadow-2xs transition-all flex items-center justify-between gap-3"
+              className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5">
                 <MessageCircle className="w-5 h-5 stroke-[2.4] shrink-0" />
@@ -972,7 +975,7 @@ export function DriverWorkspace({
               <ExternalLink className="w-4 h-4 shrink-0 opacity-80" />
             </a>
 
-            <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] flex items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] flex items-center justify-between gap-2">
               <a
                 href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Support Livreur Lukao")}`}
                 className="flex items-center gap-2.5 min-w-0 flex-1 group"
@@ -1019,7 +1022,7 @@ export function DriverWorkspace({
               <button
                 type="button"
                 onClick={() => onRoleChange("revendeur")}
-                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-nuit font-bold flex flex-col items-center gap-1"
               >
                 <Store className="w-4 h-4 text-nuit-500" />
                 <span>Vendeur</span>
@@ -1035,7 +1038,7 @@ export function DriverWorkspace({
               <button
                 type="button"
                 onClick={() => onRoleChange("admin")}
-                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-nuit font-bold flex flex-col items-center gap-1"
               >
                 <ShieldCheck className="w-4 h-4 text-nuit-500" />
                 <span>Super-Admin</span>

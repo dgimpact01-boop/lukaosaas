@@ -96,7 +96,7 @@ export function NewOrderModal({ isOpen, onClose, onAddOrder, initialProductId }:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-nuit/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
-        {/* En-tête — Bleu nuit #0B1640 */}
+        {/* En-tête — Bleu nuit #1A1D21 */}
         <div className="p-5 bg-nuit text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-menthe/20 border border-menthe/30 flex items-center justify-center text-menthe">
@@ -239,8 +239,8 @@ export function NewOrderModal({ isOpen, onClose, onAddOrder, initialProductId }:
                 onClick={() => setPaymentMethod("wave")}
                 className={`p-2.5 rounded-xl border text-center transition-all ${
                   paymentMethod === "wave"
-                    ? "border-sky-500 bg-white text-[#0284C7] font-bold shadow-sm ring-2 ring-sky-200"
-                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F8FAFC]"
+                    ? "border-nuit bg-white text-[#1A1D21] font-bold shadow-sm ring-2 ring-nuit-200"
+                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F5F6F8]"
                 }`}
               >
                 Wave Mobile
@@ -251,8 +251,8 @@ export function NewOrderModal({ isOpen, onClose, onAddOrder, initialProductId }:
                 onClick={() => setPaymentMethod("orange_money")}
                 className={`p-2.5 rounded-xl border text-center transition-all ${
                   paymentMethod === "orange_money"
-                    ? "border-orange-500 bg-white text-[#C2410C] font-bold shadow-sm ring-2 ring-orange-200"
-                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F8FAFC]"
+                    ? "border-menthe bg-white text-[#B71C1C] font-bold shadow-sm ring-2 ring-menthe/30"
+                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F5F6F8]"
                 }`}
               >
                 Orange Money
@@ -264,7 +264,7 @@ export function NewOrderModal({ isOpen, onClose, onAddOrder, initialProductId }:
                 className={`p-2.5 rounded-xl border text-center transition-all ${
                   paymentMethod === "cash"
                     ? "border-menthe bg-white text-nuit font-bold shadow-sm ring-2 ring-menthe/30"
-                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F8FAFC]"
+                    : "border-[#E2E8F0] bg-white text-nuit-600 hover:bg-[#F5F6F8]"
                 }`}
               >
                 Cash livraison
@@ -299,13 +299,13 @@ export function NewOrderModal({ isOpen, onClose, onAddOrder, initialProductId }:
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl font-semibold text-xs text-nuit-600 hover:bg-[#F8FAFC] transition-colors"
+              className="px-4 py-2.5 rounded-xl font-semibold text-xs text-nuit-600 hover:bg-[#F5F6F8] transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl font-bold text-xs bg-menthe hover:bg-menthe-600 text-nuit shadow-md hover:shadow-lg transition-all active:scale-95"
+              className="px-5 py-2.5 rounded-xl font-bold text-xs bg-menthe hover:bg-menthe-600 text-white shadow-md hover:shadow-lg transition-all active:scale-95"
             >
               Confirmer la commande
             </button>

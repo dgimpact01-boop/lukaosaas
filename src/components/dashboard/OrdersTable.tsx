@@ -71,7 +71,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
 
         <button
           onClick={onOpenNewOrder}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-menthe hover:bg-menthe-600 text-nuit shadow-sm hover:shadow transition-all duration-200 active:scale-95 shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-menthe hover:bg-menthe-600 text-white shadow-sm hover:shadow transition-all duration-200 active:scale-95 shrink-0"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>Créer un nouveau produit</span>
@@ -79,7 +79,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
       </div>
 
       {/* Barre de recherche et filtres discrets */}
-      <div className="px-5 py-3 bg-[#F8FAFC]/60 border-b border-[#F1F5F9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-5 py-3 bg-[#F5F6F8]/60 border-b border-[#F1F5F9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Onglets rapides */}
         <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-semibold">
           <button
@@ -162,7 +162,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
       {/* ========================================================= */}
       {/* 📱 1. VUE MOBILE (iPhone 390px) : CARTES BLANCHES AÉRÉES */}
       {/* ========================================================= */}
-      <div className="block md:hidden p-4 space-y-3 bg-[#F8FAFC]/50">
+      <div className="block md:hidden p-4 space-y-3 bg-[#F5F6F8]/50">
         {paginatedOrders.length === 0 ? (
           <div className="py-8 text-center text-xs text-nuit-400 bg-white rounded-xl border border-[#E5E7EB]">
             Aucune commande trouvée.
@@ -177,7 +177,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
               {/* Ligne 1 : Référence + Date jour/mois/année + Statut livraison */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold font-mono text-xs text-nuit bg-[#F8FAFC] px-2 py-0.5 rounded border border-[#E5E7EB]">
+                  <span className="font-bold font-mono text-xs text-nuit bg-[#F5F6F8] px-2 py-0.5 rounded border border-[#E5E7EB]">
                     {order.id}
                   </span>
                   <span className="text-xs text-nuit-400 font-medium">
@@ -197,7 +197,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
               </div>
 
               {/* Ligne 3 : Articles */}
-              <div className="text-xs text-nuit-600 bg-[#F8FAFC] p-2 rounded-lg border border-[#F1F5F9] truncate">
+              <div className="text-xs text-nuit-600 bg-[#F5F6F8] p-2 rounded-lg border border-[#F1F5F9] truncate">
                 {order.itemsSummary}
               </div>
 
@@ -258,7 +258,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
                 <tr
                   key={order.id}
                   onClick={() => onSelectOrder(order)}
-                  className="hover:bg-[#F8FAFC] transition-colors cursor-pointer group"
+                  className="hover:bg-[#F5F6F8] transition-colors cursor-pointer group"
                 >
                   {/* ID Commande */}
                   <td className="py-4 px-6 font-semibold text-nuit font-mono group-hover:text-menthe-700">
@@ -326,7 +326,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
         <button
           onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
           disabled={currentPage === 1}
-          className="w-8 h-8 rounded-lg border border-[#E5E7EB] text-nuit-400 hover:bg-[#F8FAFC] hover:text-nuit disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+          className="w-8 h-8 rounded-lg border border-[#E5E7EB] text-nuit-400 hover:bg-[#F5F6F8] hover:text-nuit disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
           aria-label="Précédent"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -339,8 +339,8 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
             className={cn(
               "w-8 h-8 rounded-lg text-xs font-semibold transition-all flex items-center justify-center",
               currentPage === page
-                ? "border border-[#0B1640] text-nuit font-bold shadow-sm"
-                : "border border-[#E5E7EB] text-nuit-500 hover:bg-[#F8FAFC] hover:text-nuit"
+                ? "border border-[#1A1D21] text-nuit font-bold shadow-sm"
+                : "border border-[#E5E7EB] text-nuit-500 hover:bg-[#F5F6F8] hover:text-nuit"
             )}
           >
             {page}
@@ -350,7 +350,7 @@ export function OrdersTable({ orders, onSelectOrder, onOpenNewOrder }: OrdersTab
         <button
           onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
           disabled={currentPage === totalPages}
-          className="w-8 h-8 rounded-lg border border-[#E5E7EB] text-nuit-400 hover:bg-[#F8FAFC] hover:text-nuit disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+          className="w-8 h-8 rounded-lg border border-[#E5E7EB] text-nuit-400 hover:bg-[#F5F6F8] hover:text-nuit disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
           aria-label="Suivant"
         >
           <ChevronRight className="w-4 h-4" />

@@ -25,7 +25,7 @@ interface TopbarProps {
 export function Topbar({
   activeRole,
   onRoleChange,
-  sellerName = "Moussa Diop",
+  sellerName = "Vendeur",
   currentUserName,
   vendorTier = "simple",
   canSwitchRole = true,
@@ -102,7 +102,7 @@ export function Topbar({
 
   const roleBadgeLabel =
     activeRole === "revendeur"
-      ? `VENDEUR (${vendorTier === "pro" ? "Pro" : "Simple"})`
+      ? `VENDEUR (${vendorTier === "pro" ? "Pro" : "S"})`
       : activeRole === "livreur"
       ? "LIVREUR"
       : activeRole === "admin_ops"
@@ -129,27 +129,55 @@ export function Topbar({
       : "Super-Admin";
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between h-18 px-4 sm:px-6 lg:px-8 bg-white border-b border-[#F1F5F9] shadow-2xs">
-      {/* ===================== GAUCHE : Logo + Badge Rôle + Bonjour [Nom] ===================== */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-2xl bg-nuit text-menthe flex items-center justify-center font-black text-lg shadow-xs select-none border border-nuit-800">
-            L
+    <header className="sticky top-0 z-30 shrink-0 flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8 bg-white border-b border-[#E5E7EB] shadow-2xs">
+      {/* ===================== GAUCHE : Mobile = Logo + Badge + Bonjour | Desktop = Indicateurs temps réel & versement ===================== */}
+      <div className="flex items-center gap-3 min-w-0">
+        {/* En-tête mobile (logo LUKAO + badge (S)/Pro + Bonjour) */}
+        <div className="flex lg:hidden items-center gap-2.5 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center shadow-xs select-none shrink-0 overflow-hidden p-0.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon-192.png"
+              alt="Logo LUKAO"
+              className="w-full h-full object-contain"
+            />
           </div>
 
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="font-extrabold font-display text-base sm:text-lg text-nuit leading-tight">
-                Lukao.SN
+                Lukao
               </span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold tracking-wider bg-menthe-50 text-menthe-700 border border-menthe/40 uppercase">
+              <span
+                className="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-[#F4F1EE] text-nuit border border-[#E6E1DB] uppercase whitespace-nowrap"
+                title={
+                  activeRole === "revendeur" && vendorTier !== "pro"
+                    ? "Plan Simple (S)"
+                    : roleBadgeLabel
+                }
+              >
                 {roleBadgeLabel}
               </span>
             </div>
-            <span className="text-xs text-nuit-400 font-medium leading-tight mt-0.5">
+            <span className="text-xs text-nuit-400 font-medium leading-tight mt-0.5 truncate">
               Bonjour, {greetingName}
             </span>
           </div>
+        </div>
+
+        {/* Bandeau supérieur desktop net : temps réel + rappel versement hebdomadaire */}
+        <div className="hidden lg:flex items-center gap-3 min-w-0">
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F8F7F6] border border-[#E5E7EB] text-xs font-bold text-nuit shrink-0">
+            <span className="w-2 h-2 rounded-full bg-menthe shrink-0" />
+            <span>Temps réel actif</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F4F1EE] border border-[#E6E1DB] text-xs font-semibold text-nuit-600 truncate">
+            <span>
+              {activeRole === "livreur"
+                ? "Tournée Dakar (0 FCFA) & Régions (2 000 FCFA) • Remise cash Lukao"
+                : "Versements hebdomadaires chaque dimanche (Wave / Orange Money)"}
+            </span>
+          </span>
         </div>
       </div>
 
@@ -164,7 +192,7 @@ export function Topbar({
               setShowRoleMenu((prev) => !prev);
               setShowNotifications(false);
             }}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#F8FAFC] hover:bg-white text-nuit rounded-xl border border-[#E5E7EB] transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#F5F6F8] hover:bg-white text-nuit rounded-xl border border-[#E5E7EB] transition-colors"
             title="Changer d'espace (Vendeur / Livreur / Admin Ops / Super-Admin)"
           >
             <span className="w-2 h-2 rounded-full bg-menthe shrink-0" />
@@ -184,7 +212,7 @@ export function Topbar({
                   onRoleChange("revendeur");
                   setShowRoleMenu(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F8FAFC] ${
+                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F5F6F8] ${
                   activeRole === "revendeur"
                     ? "text-menthe-700 font-bold bg-menthe-50"
                     : "text-nuit"
@@ -202,7 +230,7 @@ export function Topbar({
                   onRoleChange("livreur");
                   setShowRoleMenu(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F8FAFC] ${
+                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F5F6F8] ${
                   activeRole === "livreur"
                     ? "text-menthe-700 font-bold bg-menthe-50"
                     : "text-nuit"
@@ -220,7 +248,7 @@ export function Topbar({
                   onRoleChange("admin_ops");
                   setShowRoleMenu(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F8FAFC] ${
+                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F5F6F8] ${
                   activeRole === "admin_ops"
                     ? "text-menthe-700 font-bold bg-menthe-50"
                     : "text-nuit"
@@ -243,7 +271,7 @@ export function Topbar({
                   onRoleChange("admin");
                   setShowRoleMenu(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F8FAFC] ${
+                className={`w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[#F5F6F8] ${
                   activeRole === "admin"
                     ? "text-menthe-700 font-bold bg-menthe-50"
                     : "text-nuit"
@@ -265,7 +293,7 @@ export function Topbar({
         )}
 
         {/* Pilule langue FR */}
-        <div className="px-2 py-1 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-bold text-nuit select-none hidden sm:block">
+        <div className="px-2 py-1 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-bold text-nuit select-none hidden sm:block">
           FR
         </div>
 
@@ -277,7 +305,7 @@ export function Topbar({
               setShowNotifications((prev) => !prev);
               setShowRoleMenu(false);
             }}
-            className={`relative p-2 text-nuit hover:bg-[#F8FAFC] rounded-xl border transition-all ${
+            className={`relative p-2 text-nuit hover:bg-[#F5F6F8] rounded-xl border transition-all ${
               bellPulse
                 ? "border-menthe bg-menthe-50 ring-2 ring-menthe/50 scale-105"
                 : "border-[#E5E7EB]"
@@ -318,7 +346,7 @@ export function Topbar({
                 )}
               </div>
 
-              <div className="divide-y divide-[#F8FAFC] max-h-80 overflow-y-auto">
+              <div className="divide-y divide-[#F5F6F8] max-h-80 overflow-y-auto">
                 {roleNotifications.length === 0 ? (
                   <div className="p-6 text-center text-nuit-400">
                     Aucune notification pour le moment.
@@ -338,7 +366,7 @@ export function Topbar({
                           setShowNotifications(false);
                           onClickNotification(notif);
                         }}
-                        className={`w-full text-left p-3.5 hover:bg-[#F8FAFC] transition-colors flex items-start gap-2.5 ${
+                        className={`w-full text-left p-3.5 hover:bg-[#F5F6F8] transition-colors flex items-start gap-2.5 ${
                           notif.read ? "opacity-75" : "bg-menthe-50/30"
                         }`}
                       >

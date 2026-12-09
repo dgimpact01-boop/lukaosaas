@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   ClipboardList,
   LayoutGrid,
@@ -38,6 +39,8 @@ import {
   Copy,
   Check,
   ChevronDown,
+  ChevronRight,
+  Send,
 } from "lucide-react";
 import { AdminPermissions, Order, Product, TeamMember, UserRole } from "@/types";
 import { AdminBottomNav, AdminTab } from "./AdminBottomNav";
@@ -48,6 +51,11 @@ import { formatFCFA } from "@/lib/format/money";
 import { formatDateSN } from "@/lib/format/date";
 import { uploadMarketingMedia } from "@/lib/supabase/data";
 import { PhoneInput, validatePhoneNumber } from "@/components/ui/PhoneInput";
+import { OrderDetailModal } from "@/components/orders/OrderDetailModal";
+import {
+  notifyTelegramPayoutValidated,
+  sendTelegramTestMessage,
+} from "@/lib/notifications/telegramService";
 
 interface AdminWorkspaceProps {
   orders: Order[];
@@ -62,10 +70,13 @@ interface AdminWorkspaceProps {
   ) => Promise<{ ok: boolean; error?: string }> | void;
   onUpdateTeamMember?: (
     memberId: string,
-    patch: Partial<Pick<TeamMember, "status" | "permissions" | "vendorTier">>
+    patch: Partial<
+      Pick<TeamMember, "status" | "permissions" | "vendorTier" | "telegramChatId">
+    >
   ) => void;
   onDeleteTeamMember?: (memberId: string) => void;
   onUpdateOrder: (orderId: string, patch: Partial<Order>) => void;
+  onSelectOrder?: (order: Order) => void;
   onUpdateProduct: (productId: string, patch: Partial<Product>) => void;
   onAddProduct: (product: Product) => void;
   onDeleteProduct?: (productId: string) => void;
@@ -73,6 +84,8 @@ interface AdminWorkspaceProps {
   isSuperAdmin: boolean;
   currentUserId?: string;
   permissions: AdminPermissions;
+  activeTab?: AdminTab;
+  onChangeTab?: (tab: AdminTab) => void;
 }
 
 interface PayoutRecord {
@@ -199,6 +212,7 @@ export function AdminWorkspace({
   onUpdateTeamMember,
   onDeleteTeamMember,
   onUpdateOrder,
+  onSelectOrder,
   onUpdateProduct,
   onAddProduct,
   onDeleteProduct,
@@ -206,12 +220,19 @@ export function AdminWorkspace({
   isSuperAdmin,
   currentUserId,
   permissions,
+  activeTab,
+  onChangeTab,
 }: AdminWorkspaceProps) {
   const canViewFinances = isSuperAdmin || permissions.viewFinancesAndCash;
   const canManagePayouts = isSuperAdmin || permissions.manageVendorPayouts;
   const canViewTopSellers = isSuperAdmin || permissions.viewTopSellers;
 
-  const [adminTab, setAdminTab] = useState<AdminTab>("commandes");
+  const [internalAdminTab, setInternalAdminTab] = useState<AdminTab>("commandes");
+  const adminTab: AdminTab = activeTab ?? internalAdminTab;
+  const setAdminTab = (tab: AdminTab) => {
+    setInternalAdminTab(tab);
+    if (onChangeTab) onChangeTab(tab);
+  };
   const effectiveTab: AdminTab =
     adminTab === "versements" && !canManagePayouts ? "commandes" : adminTab;
 
@@ -291,12 +312,65 @@ export function AdminWorkspace({
   const [newProdVideoUploading, setNewProdVideoUploading] = useState<boolean>(false);
   const [newProdPitchText, setNewProdPitchText] = useState<string>("");
 
-  // Versements vendeurs (100% calculés sur les vraies commandes Supabase — 0 FCFA par défaut)
-  const [payoutHistory, setPayoutHistory] = useState<PayoutRecord[]>([]);
+  // Versements vendeurs (100% synchronisés avec les vraies commandes payées Supabase)
   const [payoutFeedback, setPayoutFeedback] = useState<string | null>(null);
+  const [telegramTesting, setTelegramTesting] = useState(false);
+  const [telegramTestFeedback, setTelegramTestFeedback] = useState<{
+    ok: boolean;
+    msg: string;
+  } | null>(null);
+  const [memberTelegramDrafts, setMemberTelegramDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [savedTelegramMemberId, setSavedTelegramMemberId] = useState<
+    string | null
+  >(null);
+  const [showAllPayoutsModal, setShowAllPayoutsModal] = useState(false);
+  const [payoutSearchQuery, setPayoutSearchQuery] = useState("");
+  const [selectedPayoutId, setSelectedPayoutId] = useState<string | null>(null);
+  const [selectedPayoutOrder, setSelectedPayoutOrder] = useState<Order | null>(null);
   const [confirmHideProdId, setConfirmHideProdId] = useState<string | null>(null);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
   const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
+
+  // Verrouillage scroll arrière-plan + touche Échap (en ordre d'empilement) pour les modales Versements
+  useEffect(() => {
+    if (!showAllPayoutsModal && !selectedPayoutId && !selectedPayoutOrder) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (selectedPayoutOrder) {
+          setSelectedPayoutOrder(null);
+        } else if (selectedPayoutId) {
+          setSelectedPayoutId(null);
+        } else {
+          setShowAllPayoutsModal(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showAllPayoutsModal, selectedPayoutId, selectedPayoutOrder]);
+
+  const formatDateTimeSN = (iso: string): string => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return formatDateSN(iso);
+    const datePart = formatDateSN(iso);
+    const timePart = new Intl.DateTimeFormat("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Africa/Dakar",
+    }).format(d);
+    return `${datePart} à ${timePart}`;
+  };
 
   // =========================================================
   // CALCULS KPI EN DIRECT (FCFA)
@@ -332,12 +406,79 @@ export function AdminWorkspace({
     (sum, o) => sum + o.commissionTotal,
     0
   );
-  const paidDeliveredTotal = deliveredOrders
-    .filter((o) => o.vendorPaid)
-    .reduce((sum, o) => sum + o.commissionTotal, 0);
-  const totalAlreadyPaid = Math.max(
-    paidDeliveredTotal,
-    payoutHistory.reduce((sum, p) => sum + p.amount, 0)
+
+  // Historique synchronisé des versements effectués (issu directement des commandes payées Supabase)
+  const syncedPayoutHistory = useMemo(() => {
+    const paidOrders = orders.filter((o) => o.vendorPaid);
+    const grouped = new Map<
+      string,
+      {
+        id: string;
+        vendorName: string;
+        amount: number;
+        paidAt: string;
+        orderIds: string[];
+        orders: Order[];
+      }
+    >();
+
+    paidOrders.forEach((o) => {
+      const vendorName = o.vendorName || "Vendeur";
+      const paidAt = o.vendorPaidAt || o.date;
+      const d = new Date(paidAt);
+      const minuteBucket = Number.isNaN(d.getTime())
+        ? paidAt
+        : `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}-${d.getUTCHours()}-${d.getUTCMinutes()}`;
+      const key = `${vendorName.toLowerCase()}__${minuteBucket}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.amount += o.commissionTotal;
+        existing.orderIds.push(o.id);
+        existing.orders.push(o);
+        if (new Date(paidAt).getTime() > new Date(existing.paidAt).getTime()) {
+          existing.paidAt = paidAt;
+        }
+      } else {
+        grouped.set(key, {
+          id: `pay-${o.id}`,
+          vendorName,
+          amount: o.commissionTotal,
+          paidAt,
+          orderIds: [o.id],
+          orders: [o],
+        });
+      }
+    });
+
+    return Array.from(grouped.values()).sort(
+      (a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()
+    );
+  }, [orders]);
+
+  const selectedPayout = useMemo(
+    () => syncedPayoutHistory.find((p) => p.id === selectedPayoutId) || null,
+    [syncedPayoutHistory, selectedPayoutId]
+  );
+
+  const handleOpenOrderFromPayout = (order: Order) => {
+    // Ouvre les détails de la commande en empilement au-dessus de "Détail du versement"
+    // sans fermer "Détail du versement" ni quitter l'onglet Versements
+    setSelectedPayoutOrder(order);
+  };
+
+  const filteredModalPayouts = useMemo(() => {
+    const q = payoutSearchQuery.trim().toLowerCase();
+    if (!q) return syncedPayoutHistory;
+    return syncedPayoutHistory.filter((p) => {
+      const matchVendor = p.vendorName.toLowerCase().includes(q);
+      const matchOrders = p.orderIds.some((id) => id.toLowerCase().includes(q));
+      return matchVendor || matchOrders;
+    });
+  }, [syncedPayoutHistory, payoutSearchQuery]);
+
+  const totalAlreadyPaid = syncedPayoutHistory.reduce(
+    (sum, p) => sum + p.amount,
+    0
   );
   const pendingUsersCount = team.filter((m) => m.status === "en_attente").length;
 
@@ -678,25 +819,48 @@ export function AdminWorkspace({
     if (amount <= 0 || vendorOrders.length === 0) return;
     const todayIso = new Date().toISOString();
     vendorOrders.forEach((o) => {
-      onUpdateOrder(o.id, { vendorPaid: true });
+      onUpdateOrder(o.id, { vendorPaid: true, vendorPaidAt: todayIso });
     });
-    const memberInfo = team.find(
-      (m) => m.name.toLowerCase() === vendorName.toLowerCase()
+    const vendorMember = team.find(
+      (m) => m.name.trim().toLowerCase() === vendorName.trim().toLowerCase()
     );
-    const record: PayoutRecord = {
-      id: `PAY-${Date.now().toString().slice(-5)}`,
+    const baseMsg = `Versement de ${formatFCFA(amount)} marqué comme versé à ${vendorName} le ${formatDateTimeSN(todayIso)}.`;
+    setPayoutFeedback(baseMsg);
+    void notifyTelegramPayoutValidated({
+      vendorId: vendorMember?.id,
       vendorName,
-      operator: "Wave",
-      phone: memberInfo?.phone || "+221",
+      vendorChatId: vendorMember?.telegramChatId,
       amount,
-      date: todayIso,
-      note: `Versement manuel Wave/OM (${vendorOrders.length} commande(s) livrée(s))`,
-    };
-    setPayoutHistory((prev) => [record, ...prev]);
-    setPayoutFeedback(
-      `Versement de ${formatFCFA(amount)} marqué comme versé à ${vendorName} le ${formatDateSN(todayIso)}.`
-    );
-    setTimeout(() => setPayoutFeedback(null), 4000);
+      orderIds: vendorOrders.map((o) => o.id),
+      validatedAt: todayIso,
+    }).then((res) => {
+      if (res?.vendorNotLinked) {
+        setPayoutFeedback(
+          `${baseMsg} (Info : ${vendorName} n'a pas encore lié son Telegram.)`
+        );
+      }
+    });
+    setTimeout(() => setPayoutFeedback(null), 5000);
+  };
+
+  const handleTestTelegram = async () => {
+    if (telegramTesting) return;
+    setTelegramTesting(true);
+    setTelegramTestFeedback(null);
+    const res = await sendTelegramTestMessage("Super-Admin Lukao");
+    setTelegramTesting(false);
+    if (res.ok) {
+      setTelegramTestFeedback({
+        ok: true,
+        msg: "Message de test envoyé sur Telegram avec succès ✓",
+      });
+    } else {
+      setTelegramTestFeedback({
+        ok: false,
+        msg: res.error || "Impossible d'envoyer le message Telegram pour le moment.",
+      });
+    }
+    setTimeout(() => setTelegramTestFeedback(null), 5000);
   };
 
   // Filtrage combiné (recherche nom / téléphone sans indicatif-espaces / e-mail + 5 filtres rapides)
@@ -770,56 +934,6 @@ export function AdminWorkspace({
 
   return (
     <>
-      {/* Navigation horizontale Desktop */}
-      <div className="hidden lg:flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#E5E7EB] shadow-2xs w-fit">
-        <button
-          type="button"
-          onClick={() => setAdminTab("commandes")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${adminTab === "commandes"
-            ? "bg-nuit text-white shadow-xs"
-            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-            }`}
-        >
-          <ClipboardList className="w-4 h-4" />
-          <span>Commandes ({activeOrders.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setAdminTab("catalogue")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "catalogue"
-            ? "bg-nuit text-white shadow-xs"
-            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-            }`}
-        >
-          <LayoutGrid className="w-4 h-4" />
-          <span>Catalogue &amp; Stocks ({products.length})</span>
-        </button>
-        {canManagePayouts && (
-          <button
-            type="button"
-            onClick={() => setAdminTab("versements")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "versements"
-              ? "bg-nuit text-white shadow-xs"
-              : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-              }`}
-          >
-            <Wallet className="w-4 h-4" />
-            <span>Versements Vendeurs</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setAdminTab("equipe")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${effectiveTab === "equipe"
-            ? "bg-nuit text-white shadow-xs"
-            : "text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC]"
-            }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Équipe ({pendingUsersCount} en attente)</span>
-        </button>
-      </div>
-
       {/* ========================================================= */}
       {/* 1. ONGLET PILOTAGE DES COMMANDES & ANNULATIONS            */}
       {/* ========================================================= */}
@@ -870,7 +984,7 @@ export function AdminWorkspace({
                       Encaissé sur colis livrés
                     </span>
                   </div>
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-menthe-50 text-menthe-700 border border-menthe/30 flex items-center justify-center shrink-0">
                     <Banknote className="w-5 h-5" />
                   </div>
                 </div>
@@ -925,7 +1039,7 @@ export function AdminWorkspace({
                 onClick={() => setFilterStatus(tab)}
                 className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors font-bold ${filterStatus === tab
                   ? "bg-nuit text-white shadow-2xs"
-                  : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC] border border-[#E5E7EB]"
+                  : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F5F6F8] border border-[#E5E7EB]"
                   }`}
               >
                 {tab}
@@ -994,12 +1108,12 @@ export function AdminWorkspace({
                         </span>
                       )}
                       {status === "Confirmée" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-nuit-50 text-[#1A1D21] border border-nuit-200 shrink-0">
                           Confirmée
                         </span>
                       )}
                       {status === "En route" && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
                           En route
                         </span>
                       )}
@@ -1049,7 +1163,7 @@ export function AdminWorkspace({
                         <span className="text-[10px] font-bold uppercase tracking-wider text-nuit-400 block">
                           Vendeur :{" "}
                           <strong className="text-nuit">
-                            {order.vendorName || "Moussa Diop"}
+                            {order.vendorName || "Vendeur"}
                           </strong>
                         </span>
                         <div className="text-sm font-extrabold text-nuit mt-0.5 truncate">
@@ -1062,7 +1176,7 @@ export function AdminWorkspace({
 
                       <a
                         href={`tel:${cleanPhone}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FAFC] hover:bg-nuit hover:text-white text-nuit border border-[#E5E7EB] text-xs font-bold shrink-0 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F5F6F8] hover:bg-nuit hover:text-white text-nuit border border-[#E5E7EB] text-xs font-bold shrink-0 transition-colors"
                       >
                         <Phone className="w-3.5 h-3.5" />
                         <span>Appeler</span>
@@ -1070,7 +1184,7 @@ export function AdminWorkspace({
                     </div>
 
                     {/* Zone + Quartier + Assignation Livreur */}
-                    <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] space-y-2 text-xs">
+                    <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#F1F5F9] space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold ${isRegions
@@ -1115,7 +1229,7 @@ export function AdminWorkspace({
                               assignedDriver: e.target.value || undefined,
                             })
                           }
-                          className="w-full min-w-0 max-w-full box-border truncate py-1.5 px-2.5 bg-white border border-[#E5E7EB] rounded-lg text-xs font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe disabled:opacity-70 disabled:bg-[#F8FAFC]"
+                          className="w-full min-w-0 max-w-full box-border truncate py-1.5 px-2.5 bg-white border border-[#E5E7EB] rounded-lg text-xs font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe disabled:opacity-70 disabled:bg-[#F5F6F8]"
                         >
                           {realDrivers.length === 0 ? (
                             <option value="">Aucun livreur disponible</option>
@@ -1193,7 +1307,7 @@ export function AdminWorkspace({
 
                     {/* Formulaire d'annulation Admin */}
                     {isCancelling && (
-                      <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-red-200 space-y-3 text-xs">
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6F8] border border-red-200 space-y-3 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="font-extrabold text-nuit">
                             Annuler {order.id} (Admin)
@@ -1268,7 +1382,7 @@ export function AdminWorkspace({
                           type="button"
                           onClick={() => handleAdvanceStatus(order)}
                           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-[0.99] ${isFinal
-                            ? "bg-menthe hover:bg-menthe-600 text-nuit"
+                            ? "bg-menthe hover:bg-menthe-600 text-white"
                             : "bg-nuit hover:bg-nuit-800 text-white"
                             }`}
                         >
@@ -1299,7 +1413,7 @@ export function AdminWorkspace({
                     {status === "Livrée" && canViewFinances && (
                       <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2 flex-wrap text-xs">
                         {isPrepaid ? (
-                          <span className="inline-flex items-center gap-1.5 text-sky-700 font-bold">
+                          <span className="inline-flex items-center gap-1.5 text-nuit font-bold">
                             <CheckCircle2 className="w-4 h-4" />
                             <span>Payé Wave / OM (vérifié hors plateforme)</span>
                           </span>
@@ -1316,7 +1430,7 @@ export function AdminWorkspace({
                             onClick={() =>
                               onUpdateOrder(order.id, { adminCashVerified: true })
                             }
-                            className="w-full py-2.5 px-3 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.99]"
+                            className="w-full py-2.5 px-3 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.99]"
                           >
                             <Banknote className="w-4 h-4 stroke-[2.5]" />
                             <span>
@@ -1351,7 +1465,7 @@ export function AdminWorkspace({
             <button
               type="button"
               onClick={() => setShowAddProduct(!showAddProduct)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-white text-xs font-extrabold shadow-2xs shrink-0"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Ajouter</span>
@@ -1378,7 +1492,7 @@ export function AdminWorkspace({
                     value={newProdName}
                     onChange={(e) => setNewProdName(e.target.value)}
                     placeholder="Ex: Baffle Bluetooth Étanchéité IPX7"
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-semibold text-nuit"
+                    className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-semibold text-nuit"
                   />
                 </div>
                 <div>
@@ -1388,7 +1502,7 @@ export function AdminWorkspace({
                     onChange={(e) =>
                       setNewProdCategory(e.target.value as Product["category"])
                     }
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                    className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
                   >
                     <option value="Électronique">Électronique</option>
                     <option value="Maison">Maison</option>
@@ -1405,7 +1519,7 @@ export function AdminWorkspace({
                   value={newProdDesc}
                   onChange={(e) => setNewProdDesc(e.target.value)}
                   placeholder="Caractéristiques principales..."
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs text-nuit"
+                  className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs text-nuit"
                 />
               </div>
 
@@ -1420,7 +1534,7 @@ export function AdminWorkspace({
                     onChange={(e) =>
                       setNewProdRecommended(parseInt(e.target.value, 10) || 0)
                     }
-                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                    className="w-full p-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
                   />
                 </div>
                 <div>
@@ -1433,7 +1547,7 @@ export function AdminWorkspace({
                     onChange={(e) =>
                       setNewProdFloor(parseInt(e.target.value, 10) || 0)
                     }
-                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                    className="w-full p-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
                   />
                 </div>
                 <div>
@@ -1444,7 +1558,7 @@ export function AdminWorkspace({
                     onChange={(e) =>
                       setNewProdStock(parseInt(e.target.value, 10) || 0)
                     }
-                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                    className="w-full p-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
                   />
                 </div>
               </div>
@@ -1473,13 +1587,13 @@ export function AdminWorkspace({
                     onChange={(e) =>
                       setNewProdSimpleGain(parseInt(e.target.value, 10) || 0)
                     }
-                    className="w-full p-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
+                    className="w-full p-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-xs font-bold text-nuit"
                   />
                 </div>
               </div>
 
               {/* Section Médias Marketing (synchronisée avec le Kit Marketing Vendeur) */}
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3">
+              <div className="p-3.5 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-extrabold text-xs text-nuit flex items-center gap-1.5">
                     <ImageIcon className="w-3.5 h-3.5 text-menthe-700" />
@@ -1687,7 +1801,7 @@ export function AdminWorkspace({
                           prod.photos?.[1] ||
                           prod.photos?.[2];
                         return profileSrc ? (
-                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F8FAFC]">
+                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8]">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={profileSrc}
@@ -1696,7 +1810,7 @@ export function AdminWorkspace({
                             />
                           </div>
                         ) : (
-                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] text-nuit-400 flex items-center justify-center shrink-0">
+                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] text-nuit-400 flex items-center justify-center shrink-0">
                             <ImageIcon className="w-6 h-6 text-menthe-700" />
                           </div>
                         );
@@ -1732,7 +1846,7 @@ export function AdminWorkspace({
                   </div>
 
                   {isEditing ? (
-                    <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3 text-xs">
+                    <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] space-y-3 text-xs">
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="text-[10px] font-bold text-nuit-500 block mb-1">
@@ -1972,7 +2086,7 @@ export function AdminWorkspace({
                           type="button"
                           disabled={editVideoUploading}
                           onClick={() => saveEditProduct(prod.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-menthe text-nuit font-extrabold disabled:opacity-60 disabled:cursor-not-allowed"
+                          className="px-3.5 py-1.5 rounded-lg bg-menthe text-white font-extrabold disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {editVideoUploading ? "Téléversement vidéo..." : "Enregistrer"}
                         </button>
@@ -1980,7 +2094,7 @@ export function AdminWorkspace({
                     </div>
                   ) : (
                     <>
-                      <div className="bg-[#F8FAFC] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-[#F5F6F8] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center">
                         <div>
                           <span className="text-[10px] text-nuit-400 block">
                             Prix conseillé
@@ -2011,11 +2125,11 @@ export function AdminWorkspace({
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap text-[10px] font-semibold text-nuit-500">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E5E7EB]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F5F6F8] border border-[#E5E7EB]">
                           <ImageIcon className="w-3 h-3 text-menthe-700" />
                           {(prod.photos?.filter(Boolean).length || prod.photosCount || 3)} Photos HD
                         </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E5E7EB]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F5F6F8] border border-[#E5E7EB]">
                           <Film className="w-3 h-3 text-nuit" />
                           {prod.videoUrl
                             ? prod.videoDuration
@@ -2033,7 +2147,7 @@ export function AdminWorkspace({
                           <button
                             type="button"
                             onClick={() => adjustStock(prod, -1)}
-                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-white text-nuit flex items-center justify-center"
+                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] hover:bg-white text-nuit flex items-center justify-center"
                             aria-label="Diminuer le stock"
                           >
                             <Minus className="w-3.5 h-3.5" />
@@ -2044,7 +2158,7 @@ export function AdminWorkspace({
                           <button
                             type="button"
                             onClick={() => adjustStock(prod, 1)}
-                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-white text-nuit flex items-center justify-center"
+                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] hover:bg-white text-nuit flex items-center justify-center"
                             aria-label="Augmenter le stock"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -2055,7 +2169,7 @@ export function AdminWorkspace({
                           <button
                             type="button"
                             onClick={() => startEditProduct(prod)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-nuit shrink-0"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-xs font-bold text-nuit shrink-0"
                           >
                             <Pencil className="w-3.5 h-3.5 shrink-0" />
                             <span>Modifier</span>
@@ -2081,7 +2195,7 @@ export function AdminWorkspace({
                                   confirmHideProdId === prod.id ? null : prod.id
                                 );
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 bg-white hover:bg-amber-50 text-xs font-bold text-amber-700 shrink-0"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-menthe/30 bg-white hover:bg-menthe-50 text-xs font-bold text-menthe-700 shrink-0"
                             >
                               <EyeOff className="w-3.5 h-3.5 shrink-0" />
                               <span>Masquer</span>
@@ -2173,14 +2287,44 @@ export function AdminWorkspace({
       {/* ========================================================= */}
       {effectiveTab === "versements" && canManagePayouts && (
         <div className="space-y-4 animate-in fade-in duration-150">
-          <div>
-            <h2 className="text-lg font-extrabold font-display text-nuit">
-              Versements Vendeurs (Wave / Orange Money)
-            </h2>
-            <p className="text-xs text-nuit-400">
-              Virements effectués manuellement hors plateforme par Lukao puis marqués comme versés.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold font-display text-nuit">
+                Versements Vendeurs (Wave / Orange Money)
+              </h2>
+              <p className="text-xs text-nuit-400">
+                Virements effectués manuellement hors plateforme par Lukao puis marqués comme versés.
+              </p>
+            </div>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                disabled={telegramTesting}
+                onClick={() => void handleTestTelegram()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#EAE5DF] border border-[#E6E1DB] text-nuit text-xs font-extrabold transition-colors shrink-0 disabled:opacity-60"
+              >
+                <Send className="w-3.5 h-3.5 text-menthe" />
+                <span>{telegramTesting ? "Envoi test..." : "Tester Telegram"}</span>
+              </button>
+            )}
           </div>
+
+          {telegramTestFeedback && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                telegramTestFeedback.ok
+                  ? "bg-[#F4F1EE] border-[#E6E1DB] text-nuit"
+                  : "bg-red-50 border-red-200 text-red-700"
+              }`}
+            >
+              {telegramTestFeedback.ok ? (
+                <CheckCircle2 className="w-4 h-4 text-nuit shrink-0" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              )}
+              <span>{telegramTestFeedback.msg}</span>
+            </div>
+          )}
 
           {payoutFeedback && (
             <div className="p-3.5 rounded-2xl bg-menthe-50 border border-menthe/40 text-nuit text-xs font-bold flex items-center gap-2">
@@ -2205,8 +2349,8 @@ export function AdminWorkspace({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 flex items-start gap-2.5 text-xs text-nuit">
-            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-nuit-50/80 border border-nuit-200 flex items-start gap-2.5 text-xs text-nuit">
+            <Info className="w-4 h-4 text-nuit shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Effectuez le transfert manuellement depuis le compte Wave / Orange Money de Lukao, puis cliquez sur <strong>« Marquer comme versé »</strong> pour horodater le règlement en <strong>jour/mois/année</strong>.
             </p>
@@ -2238,7 +2382,7 @@ export function AdminWorkspace({
                           {vp.vendorName}
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-xs">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 font-bold text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-nuit-50 text-[#1A1D21] border border-nuit-200 font-bold text-[10px]">
                             Wave / Orange Money
                           </span>
                           {memberInfo?.phone && (
@@ -2263,7 +2407,7 @@ export function AdminWorkspace({
                       onClick={() =>
                         handleMarkVendorPaid(vp.vendorName, vp.orders, vp.amount)
                       }
-                      className="w-full py-2.5 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs shadow-2xs transition-all active:scale-[0.99]"
+                      className="w-full py-2.5 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs shadow-2xs transition-all active:scale-[0.99]"
                     >
                       Marquer comme versé ({formatFCFA(vp.amount)})
                     </button>
@@ -2273,45 +2417,289 @@ export function AdminWorkspace({
             )}
           </div>
 
-          {/* Historique des versements effectués */}
+          {/* Historique des versements effectués (synchronisé Supabase) */}
           <div className="space-y-2.5 pt-2">
-            <h3 className="text-sm font-extrabold font-display text-nuit">
-              Historique des versements effectués
-            </h3>
-            {payoutHistory.length === 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold font-display text-nuit">
+                Historique des versements effectués
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setPayoutSearchQuery("");
+                  setShowAllPayoutsModal(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F4F1EE] hover:bg-[#EAE5DF] border border-[#E6E1DB] text-nuit text-xs font-extrabold transition-colors shrink-0"
+              >
+                <span>Voir plus</span>
+                {syncedPayoutHistory.length > 0 && (
+                  <span className="text-[10px] font-bold text-nuit-500">
+                    ({syncedPayoutHistory.length})
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {syncedPayoutHistory.length === 0 ? (
               <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] text-center text-xs text-nuit-400">
                 Aucun versement enregistré pour le moment.
               </div>
-            ) : null}
-            {payoutHistory.map((p) => (
-              <div
-                key={p.id}
-                className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-2xs flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-extrabold text-xs text-nuit">
-                      {p.vendorName}
-                    </span>
-                    <span className="text-[11px] text-nuit-400">
-                      • {formatDateSN(p.date)}
-                    </span>
+            ) : (
+              syncedPayoutHistory.slice(0, 3).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedPayoutId(p.id)}
+                  className="w-full text-left bg-white hover:bg-[#FAF9F7] rounded-2xl p-4 border border-[#E5E7EB] hover:border-nuit/35 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all group"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-xs sm:text-sm text-nuit group-hover:underline">
+                        {p.vendorName}
+                      </span>
+                      <span className="text-[11px] text-nuit-400 font-medium">
+                        • {formatDateTimeSN(p.paidAt)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-nuit-500 mt-1 truncate">
+                      {p.orderIds.length === 1
+                        ? `Commande ${p.orderIds[0]}`
+                        : `${p.orderIds.length} commandes réglées : ${p.orderIds.join(", ")}`}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-nuit-500 mt-0.5 truncate">
-                    {p.operator} ({p.phone}) • {p.note}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="font-extrabold text-sm font-display text-nuit">
-                    {formatFCFA(p.amount)}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right">
+                      <div className="font-extrabold text-sm font-display text-nuit tabular-nums">
+                        {formatFCFA(p.amount)}
+                      </div>
+                      <span className="inline-block text-[10px] font-bold text-nuit bg-[#F4F1EE] px-2 py-0.5 rounded-full border border-[#E6E1DB] mt-0.5">
+                        Versé
+                      </span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-nuit-400 group-hover:text-nuit group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                  <span className="inline-block text-[10px] font-bold text-menthe-700 bg-menthe-50 px-2 py-0.5 rounded-full border border-menthe/30 mt-0.5">
-                    Versé
-                  </span>
-                </div>
-              </div>
-            ))}
+                </button>
+              ))
+            )}
           </div>
+
+          {/* Modale Portal verrouillée : Historique complet des versements + Recherche instantanée */}
+          {showAllPayoutsModal &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[100] bg-nuit/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+                onClick={() => setShowAllPayoutsModal(false)}
+              >
+                <div
+                  className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E5E7EB] flex flex-col max-h-[88vh] overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* En-tête fixe */}
+                  <div className="p-4 sm:p-5 bg-nuit text-white flex items-center justify-between gap-3 shrink-0">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-extrabold font-display leading-tight">
+                        Historique complet des versements
+                      </h3>
+                      <p className="text-[11px] text-white/75 mt-0.5">
+                        {syncedPayoutHistory.length} versement{syncedPayoutHistory.length > 1 ? "s" : ""} • Total versé :{" "}
+                        <strong className="text-white">{formatFCFA(totalAlreadyPaid)}</strong>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllPayoutsModal(false)}
+                      aria-label="Fermer l'historique des versements"
+                      className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Barre de recherche fixe (16px anti-zoom) */}
+                  <div className="p-3.5 sm:p-4 bg-[#F8F7F6] border-b border-[#E5E7EB] shrink-0">
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={payoutSearchQuery}
+                        onChange={(e) => setPayoutSearchQuery(e.target.value)}
+                        placeholder="Rechercher par vendeur ou n° de commande..."
+                        className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white border border-[#E5E7EB] text-base font-medium text-nuit placeholder:text-nuit-400 focus:outline-none focus:ring-2 focus:ring-menthe"
+                      />
+                      {payoutSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setPayoutSearchQuery("")}
+                          aria-label="Effacer la recherche"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-nuit-400 hover:text-nuit"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Liste scrollable isolée */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-2.5 bg-[#F8F7F6]">
+                    {filteredModalPayouts.length === 0 ? (
+                      <div className="bg-white rounded-2xl p-6 border border-[#E5E7EB] text-center text-xs text-nuit-400">
+                        {payoutSearchQuery.trim()
+                          ? `Aucun versement trouvé pour « ${payoutSearchQuery.trim()} ».`
+                          : "Aucun versement enregistré pour le moment."}
+                      </div>
+                    ) : (
+                      filteredModalPayouts.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedPayoutId(p.id)}
+                          className="w-full text-left bg-white hover:bg-[#FAF9F7] rounded-2xl p-4 border border-[#E5E7EB] hover:border-nuit/35 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all group"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-extrabold text-xs sm:text-sm text-nuit group-hover:underline">
+                                {p.vendorName}
+                              </span>
+                              <span className="text-[11px] text-nuit-400 font-medium">
+                                • {formatDateTimeSN(p.paidAt)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-nuit-500 mt-1 break-words">
+                              {p.orderIds.length === 1
+                                ? `Commande ${p.orderIds[0]}`
+                                : `${p.orderIds.length} commandes réglées : ${p.orderIds.join(", ")}`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right">
+                              <div className="font-extrabold text-sm font-display text-nuit tabular-nums">
+                                {formatFCFA(p.amount)}
+                              </div>
+                              <span className="inline-block text-[10px] font-bold text-nuit bg-[#F4F1EE] px-2 py-0.5 rounded-full border border-[#E6E1DB] mt-0.5">
+                                Versé
+                              </span>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-nuit-400 group-hover:text-nuit group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Modale Portal dédiée : Commandes traitées & livrées incluses dans ce versement */}
+          {selectedPayout &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[110] bg-nuit/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+                onClick={() => setSelectedPayoutId(null)}
+              >
+                <div
+                  className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E5E7EB] flex flex-col max-h-[88vh] overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* En-tête fixe */}
+                  <div className="p-4 sm:p-5 bg-nuit text-white flex items-start justify-between gap-3 shrink-0">
+                    <div className="min-w-0">
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-white/90 mb-1.5">
+                        Détail du versement
+                      </span>
+                      <h3 className="text-sm sm:text-base font-extrabold font-display leading-tight">
+                        {selectedPayout.vendorName}
+                      </h3>
+                      <p className="text-[11px] text-white/75 mt-0.5">
+                        Versé le {formatDateTimeSN(selectedPayout.paidAt)} •{" "}
+                        <strong className="text-white">
+                          {formatFCFA(selectedPayout.amount)}
+                        </strong>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPayoutId(null)}
+                      aria-label="Fermer les commandes du versement"
+                      className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Sous-bandeau explicatif */}
+                  <div className="px-4 py-2.5 bg-[#F4F1EE] border-b border-[#E6E1DB] flex items-center justify-between gap-2 text-[11px] font-bold text-nuit shrink-0">
+                    <span>
+                      {selectedPayout.orders.length} commande
+                      {selectedPayout.orders.length > 1 ? "s" : ""} traitée
+                      {selectedPayout.orders.length > 1 ? "s" : ""} et livrée
+                      {selectedPayout.orders.length > 1 ? "s" : ""}
+                    </span>
+                    <span className="text-nuit-500 font-medium">
+                      Cliquez sur une commande pour ouvrir sa fiche
+                    </span>
+                  </div>
+
+                  {/* Liste scrollable des commandes du versement */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-2.5 bg-[#F8F7F6]">
+                    {selectedPayout.orders.map((ord) => (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => handleOpenOrderFromPayout(ord)}
+                        className="w-full text-left bg-white hover:bg-[#FAF9F7] rounded-2xl p-4 border border-[#E5E7EB] hover:border-nuit/35 shadow-2xs space-y-2 cursor-pointer transition-all group"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="font-mono font-extrabold text-xs sm:text-sm text-nuit group-hover:underline">
+                              {ord.id}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F4F1EE] text-nuit border border-[#E6E1DB]">
+                              Traitée &amp; livrée
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-nuit-400 group-hover:text-nuit group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </div>
+
+                        <div className="text-xs text-nuit-600 flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-nuit">{ord.customerName}</span>
+                          <span className="text-nuit-400">•</span>
+                          <span className="truncate">{ord.zone}</span>
+                        </div>
+
+                        <div className="pt-2 border-t border-[#F3F4F6] flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="text-[10px] text-nuit-400 block">
+                              Montant commande
+                            </span>
+                            <span className="font-extrabold text-nuit font-display tabular-nums">
+                              {formatFCFA(ord.totalAmount)}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[10px] text-nuit-400 block">
+                              Gain versé au vendeur
+                            </span>
+                            <span className="font-extrabold text-nuit font-display tabular-nums">
+                              +{formatFCFA(ord.commissionTotal)}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Modale empilée (z-120) : Détails de la commande ouverte depuis "Détail du versement" */}
+          <OrderDetailModal
+            order={selectedPayoutOrder}
+            onClose={() => setSelectedPayoutOrder(null)}
+          />
         </div>
       )}
 
@@ -2333,7 +2721,7 @@ export function AdminWorkspace({
             <button
               type="button"
               onClick={() => setShowAddMember((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit text-xs font-extrabold shadow-2xs shrink-0 active:scale-95 transition-transform"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-menthe hover:bg-menthe-600 text-white text-xs font-extrabold shadow-2xs shrink-0 active:scale-95 transition-transform"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Ajouter un membre</span>
@@ -2448,7 +2836,7 @@ export function AdminWorkspace({
                     value={newMemberName}
                     onChange={(e) => setNewMemberName(e.target.value)}
                     placeholder="Ex: Mariama Ndiaye"
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
 
@@ -2473,7 +2861,7 @@ export function AdminWorkspace({
                     value={newMemberEmail}
                     onChange={(e) => setNewMemberEmail(e.target.value)}
                     placeholder="prenom@gmail.com"
-                    className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
 
@@ -2490,7 +2878,7 @@ export function AdminWorkspace({
                         value={newMemberPassword}
                         onChange={(e) => setNewMemberPassword(e.target.value)}
                         placeholder="Min. 6 caractères"
-                        className="w-full pl-3 pr-9 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                        className="w-full pl-3 pr-9 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                       />
                       <button
                         type="button"
@@ -2521,7 +2909,7 @@ export function AdminWorkspace({
                         setTimeout(() => setCopiedNewMemberPassword(false), 2000);
                       }}
                       title="Copier le mot de passe"
-                      className="px-2.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-menthe-50 text-nuit font-bold shrink-0 disabled:opacity-40 inline-flex items-center gap-1"
+                      className="px-2.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F6F8] hover:bg-menthe-50 text-nuit font-bold shrink-0 disabled:opacity-40 inline-flex items-center gap-1"
                     >
                       {copiedNewMemberPassword ? (
                         <Check className="w-4 h-4 text-menthe-700" />
@@ -2542,7 +2930,7 @@ export function AdminWorkspace({
                   onChange={(e) =>
                     setNewMemberRole(e.target.value as TeamMember["role"])
                   }
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                  className="w-full p-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                 >
                   <option value="Vendeur">Vendeur</option>
                   <option value="Livreur">Livreur</option>
@@ -2553,7 +2941,7 @@ export function AdminWorkspace({
 
               {/* Cases à cocher de permissions granulaires lorsque le rôle Admin est sélectionné */}
               {newMemberRole === "Admin" && (
-                <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-2.5">
+                <div className="p-3.5 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] space-y-2.5">
                   <span className="font-extrabold text-xs text-nuit block">
                     Permissions de cet Admin :
                   </span>
@@ -2568,7 +2956,7 @@ export function AdminWorkspace({
                           manageOrders: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                      className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                     />
                     <span className="text-nuit font-semibold leading-snug">
                       Gérer les commandes{" "}
@@ -2588,7 +2976,7 @@ export function AdminWorkspace({
                           manageCatalog: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                      className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                     />
                     <span className="text-nuit font-semibold leading-snug">
                       Gérer le catalogue &amp; les stocks{" "}
@@ -2608,7 +2996,7 @@ export function AdminWorkspace({
                           viewFinancesAndCash: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                      className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                     />
                     <span className="text-nuit font-semibold leading-snug">
                       Voir les finances &amp; valider le cash livreur
@@ -2625,7 +3013,7 @@ export function AdminWorkspace({
                           manageVendorPayouts: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                      className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                     />
                     <span className="text-nuit font-semibold leading-snug">
                       Gérer les versements vendeurs (Wave / Orange Money)
@@ -2642,7 +3030,7 @@ export function AdminWorkspace({
                           viewTopSellers: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                      className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                     />
                     <span className="text-nuit font-semibold leading-snug">
                       Voir le Top 3 meilleurs vendeurs (avec montants en FCFA)
@@ -2676,7 +3064,7 @@ export function AdminWorkspace({
               type="button"
               onClick={() => setShowTeamList((prev) => !prev)}
               aria-expanded={showTeamList}
-              className="w-full p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors text-left"
+              className="w-full p-4 flex items-center justify-between gap-3 hover:bg-[#F5F6F8] transition-colors text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-nuit text-menthe flex items-center justify-center shrink-0">
@@ -2703,7 +3091,7 @@ export function AdminWorkspace({
             </button>
 
             {showTeamList && (
-              <div className="p-4 pt-3 border-t border-[#F1F5F9] space-y-3 bg-[#F8FAFC]/50">
+              <div className="p-4 pt-3 border-t border-[#F1F5F9] space-y-3 bg-[#F5F6F8]/50">
                 {/* Barre de recherche instantanée (16px anti-zoom) */}
                 <div className="relative">
                   <Search className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2779,7 +3167,7 @@ export function AdminWorkspace({
                       </span>
 
                       {member.role === "Vendeur" && (
-                        <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-0.5 text-[10px] font-extrabold">
+                        <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] p-0.5 text-[10px] font-extrabold">
                           <button
                             type="button"
                             onClick={() => {
@@ -2836,6 +3224,62 @@ export function AdminWorkspace({
                     <p className="text-[10px] text-nuit-400 mt-0.5">
                       Inscrit le {formatDateSN(member.joinedDate)}
                     </p>
+
+                    {/* ID Telegram éditable directement par le Super-Admin */}
+                    {isSuperAdmin && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-1 min-w-[175px]">
+                          <Send className="w-3.5 h-3.5 text-menthe shrink-0" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={
+                              memberTelegramDrafts[member.id] ??
+                              member.telegramChatId ??
+                              ""
+                            }
+                            onChange={(e) =>
+                              setMemberTelegramDrafts((prev) => ({
+                                ...prev,
+                                [member.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="ID Telegram (ex: 7545990278)"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F8F7F6] border border-[#E5E7EB] text-base sm:text-xs font-semibold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextId = (
+                              memberTelegramDrafts[member.id] ??
+                              member.telegramChatId ??
+                              ""
+                            ).trim();
+                            if (onUpdateTeamMember) {
+                              onUpdateTeamMember(member.id, {
+                                telegramChatId: nextId || undefined,
+                              });
+                            } else {
+                              onUpdateTeam((prev) =>
+                                prev.map((m) =>
+                                  m.id === member.id
+                                    ? { ...m, telegramChatId: nextId || undefined }
+                                    : m
+                                )
+                              );
+                            }
+                            setSavedTelegramMemberId(member.id);
+                            setTimeout(() => setSavedTelegramMemberId(null), 2200);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#EAE5DF] border border-[#E6E1DB] text-nuit text-[11px] font-extrabold shrink-0 transition-colors"
+                        >
+                          {savedTelegramMemberId === member.id
+                            ? "Enregistré ✓"
+                            : "Enregistrer ID"}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {member.status === "actif" && (
@@ -2845,7 +3289,7 @@ export function AdminWorkspace({
                     </span>
                   )}
                   {member.status === "en_attente" && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30 shrink-0">
                       <Clock className="w-3 h-3" />
                       En attente
                     </span>
@@ -2927,7 +3371,7 @@ export function AdminWorkspace({
                     </div>
 
                     {isSuperAdmin && editingPermsMemberId === member.id && (
-                      <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-2 text-xs">
+                      <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] space-y-2 text-xs">
                         {(
                           [
                             {
@@ -2981,7 +3425,7 @@ export function AdminWorkspace({
                                   }
                                 }
                               }}
-                              className="mt-0.5 accent-[#0B1640] w-4 h-4 rounded"
+                              className="mt-0.5 accent-[#1A1D21] w-4 h-4 rounded"
                             />
                             <span className="font-semibold text-nuit leading-snug">
                               {item.label}
@@ -3024,7 +3468,7 @@ export function AdminWorkspace({
                               );
                             }
                           }}
-                          className="py-2 px-2.5 rounded-xl text-xs font-extrabold bg-menthe hover:bg-menthe-600 text-nuit disabled:opacity-40 flex items-center justify-center gap-1"
+                          className="py-2 px-2.5 rounded-xl text-xs font-extrabold bg-menthe hover:bg-menthe-600 text-white disabled:opacity-40 flex items-center justify-center gap-1"
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           <span>Activer</span>
@@ -3054,7 +3498,7 @@ export function AdminWorkspace({
                               );
                             }
                           }}
-                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-amber-200 bg-white hover:bg-amber-50 text-amber-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-menthe/30 bg-white hover:bg-menthe-50 text-menthe-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
                         >
                           <UserX className="w-3.5 h-3.5" />
                           <span>{isPrimarySuperAdmin ? "Protégé" : "Suspendre"}</span>
@@ -3077,7 +3521,7 @@ export function AdminWorkspace({
                               );
                             }
                           }}
-                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                          className="py-2 px-2.5 rounded-xl text-xs font-bold border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-nuit disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1"
                         >
                           <Ban className="w-3.5 h-3.5" />
                           <span>Refuser</span>
@@ -3150,7 +3594,7 @@ export function AdminWorkspace({
               <button
                 type="button"
                 onClick={() => onRoleChange("revendeur")}
-                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-nuit font-bold flex flex-col items-center gap-1"
               >
                 <Store className="w-4 h-4 text-nuit-500" />
                 <span>Vendeur</span>
@@ -3158,7 +3602,7 @@ export function AdminWorkspace({
               <button
                 type="button"
                 onClick={() => onRoleChange("livreur")}
-                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC] text-nuit font-bold flex flex-col items-center gap-1"
+                className="py-2.5 px-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-nuit font-bold flex flex-col items-center gap-1"
               >
                 <Truck className="w-4 h-4 text-nuit-500" />
                 <span>Livreur</span>
@@ -3169,7 +3613,7 @@ export function AdminWorkspace({
                 className={`py-2.5 px-2 rounded-xl text-nuit font-bold flex flex-col items-center gap-1 ${
                   !isSuperAdmin
                     ? "border-2 border-menthe bg-menthe-50/40 font-extrabold"
-                    : "border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                    : "border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8]"
                 }`}
               >
                 <ClipboardList className="w-4 h-4 text-menthe-700" />
@@ -3181,7 +3625,7 @@ export function AdminWorkspace({
                 className={`py-2.5 px-2 rounded-xl text-nuit font-bold flex flex-col items-center gap-1 ${
                   isSuperAdmin
                     ? "border-2 border-menthe bg-menthe-50/40 font-extrabold"
-                    : "border border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]"
+                    : "border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8]"
                 }`}
               >
                 <ShieldCheck className="w-4 h-4 text-menthe-700" />

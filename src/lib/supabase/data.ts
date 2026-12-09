@@ -26,6 +26,7 @@ export interface ProfileRow {
   vendor_tier?: VendorTier | null;
   referral_code?: string | null;
   referred_by?: string | null;
+  telegram_chat_id?: string | null;
   permissions: AdminPermissions | null;
 }
 
@@ -123,6 +124,7 @@ export function mapProfileRow(row: ProfileRow): TeamMember {
     vendorTier: row.vendor_tier === "pro" ? "pro" : "simple",
     referralCode: row.referral_code || undefined,
     referredBy: row.referred_by || undefined,
+    telegramChatId: row.telegram_chat_id || undefined,
     permissions:
       row.role === "Admin"
         ? { ...DEFAULT_ADMIN_PERMISSIONS, ...(row.permissions || {}) }
@@ -163,7 +165,7 @@ export function mapProductRow(row: ProductRow): Product {
     status: row.status,
     isActive: row.is_active !== false,
     iconType: row.icon_type || "watch",
-    iconBg: row.icon_bg || "bg-amber-50 text-amber-600 border-amber-200",
+    iconBg: row.icon_bg || "bg-menthe-50 text-menthe-700 border-menthe/30",
     photosCount: photos.length > 0 ? photos.length : Number(row.photos_count) || 0,
     photos: photos.length > 0 ? photos : undefined,
     profilePhoto: row.profile_photo || photos[0] || undefined,
@@ -196,8 +198,9 @@ export function mapOrderRow(row: OrderRow): Order {
     cashCollectedByLukao: Boolean(row.cash_collected_by_lukao),
     adminCashVerified: Boolean(row.admin_cash_verified),
     vendorPaid: Boolean(row.vendor_paid),
+    vendorPaidAt: row.vendor_paid_at || undefined,
     assignedDriver: row.assigned_driver || undefined,
-    vendorName: row.vendor_name || "Moussa Diop",
+    vendorName: row.vendor_name || "Vendeur",
     cancellationReason: row.cancellation_reason || undefined,
     cancellationDetails: row.cancellation_details || undefined,
     notes: row.notes || undefined,
@@ -324,7 +327,7 @@ export async function insertOrderInSupabase(
     admin_cash_verified: Boolean(order.adminCashVerified),
     vendor_paid: Boolean(order.vendorPaid),
     assigned_driver: order.assignedDriver || null,
-    vendor_name: order.vendorName || "Moussa Diop",
+    vendor_name: order.vendorName || "Vendeur",
     vendor_id: vendorProfileId || null,
     cancellation_reason: order.cancellationReason || null,
     cancellation_details: order.cancellationDetails || null,
@@ -572,7 +575,10 @@ export async function insertTeamMemberInSupabase(
 export async function updateTeamMemberInSupabase(
   memberId: string,
   patch: Partial<
-    Pick<TeamMember, "status" | "permissions" | "role" | "city" | "phone" | "vendorTier">
+    Pick<
+      TeamMember,
+      "status" | "permissions" | "role" | "city" | "phone" | "vendorTier" | "telegramChatId"
+    >
   >
 ): Promise<TeamMember | null> {
   const supabase = getSupabaseBrowserClient();
@@ -591,6 +597,9 @@ export async function updateTeamMemberInSupabase(
   if (patch.city !== undefined) dbPatch.city = patch.city;
   if (patch.phone !== undefined) dbPatch.phone = patch.phone;
   if (patch.vendorTier !== undefined) dbPatch.vendor_tier = patch.vendorTier;
+  if ("telegramChatId" in patch) {
+    dbPatch.telegram_chat_id = patch.telegramChatId?.trim() || null;
+  }
 
   const { data, error } = await supabase
     .from("profiles")

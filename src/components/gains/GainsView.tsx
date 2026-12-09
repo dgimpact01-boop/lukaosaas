@@ -119,7 +119,7 @@ export function GainsView({
         )}
       </div>
 
-      {/* 2. Une seule carte sombre Bleu nuit (#0B1640) regroupant tous les soldes */}
+      {/* 2. Une seule carte sombre Bleu nuit (#1A1D21) regroupant tous les soldes */}
       <div className="bg-nuit text-white rounded-3xl p-5 shadow-md">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -141,7 +141,7 @@ export function GainsView({
             <span className="text-[11px] text-nuit-300 font-medium block">
               Gains « En attente »
             </span>
-            <span className="text-base sm:text-lg font-extrabold font-display text-amber-400 mt-0.5 block">
+            <span className="text-base sm:text-lg font-extrabold font-display text-menthe mt-0.5 block">
               {formatFCFA(pendingAmount)}
             </span>
           </div>
@@ -199,7 +199,7 @@ export function GainsView({
             className={`w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-colors ${
               usedUrgentThisWeek
                 ? "bg-[#F1F5F9] text-nuit-400 border border-[#E5E7EB] cursor-not-allowed"
-                : "bg-menthe hover:bg-menthe-600 text-nuit disabled:opacity-50"
+                : "bg-menthe hover:bg-menthe-600 text-white disabled:opacity-50"
             }`}
           >
             {usedUrgentThisWeek ? (
@@ -224,8 +224,8 @@ export function GainsView({
         </div>
       )}
 
-      <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 flex items-start gap-2.5 text-xs text-nuit">
-        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+      <div className="p-3.5 rounded-2xl bg-nuit-50/80 border border-nuit-200 flex items-start gap-2.5 text-xs text-nuit">
+        <Info className="w-4 h-4 text-nuit shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           Un gain passe en <strong className="font-extrabold">« À payer »</strong> dès que la commande est livrée et le cash remis par le livreur à Lukao.
         </p>
@@ -290,7 +290,7 @@ export function GainsView({
                         À payer
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30">
                         En attente
                       </span>
                     )}

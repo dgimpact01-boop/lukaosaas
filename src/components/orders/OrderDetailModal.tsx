@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Phone,
@@ -28,10 +29,18 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
     order.customerName
   )},%20je%20suis%20votre%20vendeur%20Lukao%20concernant%20la%20commande%20${order.id}.`;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-nuit/75 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[90vh]">
-        {/* En-tête de la modale — Bleu nuit #0B1640 */}
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-nuit/75 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* En-tête de la modale — Bleu nuit #1A1D21 */}
         <div className="p-5 bg-nuit text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-menthe/20 border border-menthe/30 flex items-center justify-center text-menthe">
@@ -49,7 +58,9 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Fermer les détails de la commande"
             className="p-1.5 text-nuit-300 hover:text-white rounded-lg hover:bg-nuit-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -177,8 +188,8 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
           </div>
 
           {/* Note sur la gestion manuelle des paiements */}
-          <div className="p-3 rounded-xl bg-white border border-[#BAE6FD] text-xs text-[#0369A1] shadow-sm flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+          <div className="p-3 rounded-xl bg-white border border-[#E5E7EB] text-xs text-[#1A1D21] shadow-sm flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#1A1D21] shrink-0 mt-0.5" />
             <div>
               <span className="font-bold block text-nuit">Paiements Wave & Orange Money hors plateforme</span>
               Les virements sont confirmés manuellement par l'équipe logistique Lukao. Les gains revendeurs sont versés chaque lundi.
@@ -200,12 +211,13 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
 
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-[#F8FAFC] text-nuit border border-[#E2E8F0] transition-colors"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-[#F5F6F8] text-nuit border border-[#E2E8F0] transition-colors"
           >
             Fermer
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

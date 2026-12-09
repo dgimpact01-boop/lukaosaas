@@ -154,7 +154,7 @@ export function PeriodAnalyticsCard({
   return (
     <>
       {/* ========================================================= */}
-      {/* CARTE KPI COMPACTE BLEU NUIT (#0B1640) — SANS GRAPHIQUE   */}
+      {/* CARTE KPI COMPACTE BLEU NUIT (#1A1D21) — SANS GRAPHIQUE   */}
       {/* ========================================================= */}
       <div className="bg-nuit text-white rounded-3xl p-4 sm:p-5 shadow-md space-y-3.5">
         <div className="flex items-start justify-between gap-2">
@@ -162,7 +162,7 @@ export function PeriodAnalyticsCard({
             <span className="text-xs text-nuit-300 font-medium block">
               {mainLabel}
             </span>
-            <div className="text-2xl sm:text-3xl font-extrabold font-display text-menthe tracking-tight mt-0.5">
+            <div className="text-2xl sm:text-3xl font-extrabold font-display text-white tracking-tight mt-0.5 tabular-nums">
               {role === "admin_ops"
                 ? `${periodOrders.length} commande${periodOrders.length > 1 ? "s" : ""}`
                 : formatFCFA(mainAmount)}
@@ -195,7 +195,7 @@ export function PeriodAnalyticsCard({
                 <span className="text-[11px] text-nuit-300 block">
                   Gain livré / payé {tierTag}
                 </span>
-                <span className="font-extrabold font-display text-menthe text-sm sm:text-base">
+                <span className="font-extrabold font-display text-white text-sm sm:text-base tabular-nums">
                   {formatFCFA(vendorPayableGains)}
                 </span>
               </div>
@@ -213,7 +213,7 @@ export function PeriodAnalyticsCard({
               <button
                 type="button"
                 onClick={onOpenUpgradePro}
-                className="w-full py-2 px-3 rounded-xl bg-menthe/15 hover:bg-menthe/25 border border-menthe/40 text-menthe text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-2.5 px-3 rounded-xl bg-menthe hover:bg-menthe-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
               >
                 <Crown className="w-3.5 h-3.5" />
                 <span>
@@ -232,7 +232,7 @@ export function PeriodAnalyticsCard({
               <span className="text-[11px] text-nuit-300 block">
                 Colis livrés (période)
               </span>
-              <span className="font-extrabold font-display text-menthe text-sm sm:text-base">
+              <span className="font-extrabold font-display text-white text-sm sm:text-base">
                 {delivered.length} colis
               </span>
             </div>
@@ -261,7 +261,7 @@ export function PeriodAnalyticsCard({
               <span className="text-[11px] text-nuit-300 block">
                 À verser Wave/OM (période)
               </span>
-              <span className="font-extrabold font-display text-menthe text-sm sm:text-base">
+              <span className="font-extrabold font-display text-white text-sm sm:text-base tabular-nums">
                 {formatFCFA(adminVendorsPayable)}
               </span>
             </div>
@@ -278,7 +278,7 @@ export function PeriodAnalyticsCard({
               >
                 <div className="min-w-0">
                   <span className="font-bold text-white flex items-center gap-1.5">
-                    <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
+                    <AlertTriangle className="w-3 h-3 text-menthe shrink-0" />
                     <span className="truncate">
                       {o.id} — {o.cancellationReason || "Annulée"}
                     </span>
@@ -320,7 +320,7 @@ export function PeriodAnalyticsCard({
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
-                className="p-1.5 rounded-full text-nuit-400 hover:text-nuit hover:bg-[#F8FAFC]"
+                className="p-1.5 rounded-full text-nuit-400 hover:text-nuit hover:bg-[#F5F6F8]"
                 aria-label="Fermer"
               >
                 <X className="w-4 h-4" />
@@ -349,7 +349,7 @@ export function PeriodAnalyticsCard({
                       } ${
                         isSelected
                           ? "bg-nuit text-white shadow-xs"
-                          : "bg-[#F8FAFC] hover:bg-menthe-50/50 text-nuit border border-[#E5E7EB]"
+                          : "bg-[#F5F6F8] hover:bg-menthe-50/50 text-nuit border border-[#E5E7EB]"
                       }`}
                     >
                       <span className="truncate">{opt.label}</span>
@@ -413,7 +413,7 @@ export function PeriodAnalyticsCard({
                         setCustomError(null);
                       }}
                       placeholder="01/11/2026"
-                      className="w-full px-3 py-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                      className="w-full px-3 py-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                     />
                     <input
                       type="date"
@@ -442,7 +442,7 @@ export function PeriodAnalyticsCard({
                         setCustomError(null);
                       }}
                       placeholder="22/11/2026"
-                      className="w-full px-3 py-2 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                      className="w-full px-3 py-2 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                     />
                     <input
                       type="date"
@@ -472,7 +472,7 @@ export function PeriodAnalyticsCard({
                       setCustomError(null);
                     }}
                     placeholder="22/11/2026"
-                    className="w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full px-3 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                   <input
                     type="date"
@@ -500,7 +500,7 @@ export function PeriodAnalyticsCard({
               <button
                 type="button"
                 onClick={handleApplyCustom}
-                className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm shadow-2xs transition-all active:scale-[0.99]"
+                className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all active:scale-[0.99]"
               >
                 Appliquer la sélection
               </button>

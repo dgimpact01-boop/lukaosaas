@@ -36,7 +36,7 @@ export function VendorFinancialCards({
             {formatFCFA(payableAmount)}
           </div>
           <span className="text-[11px] text-nuit-400 mt-1 block">
-            Versement vendredi (Wave/OM hors plateforme)
+            Versement dimanche (Wave/OM hors plateforme)
           </span>
         </div>
       </div>
@@ -47,7 +47,7 @@ export function VendorFinancialCards({
           <span className="text-xs sm:text-sm font-medium text-nuit-500 leading-tight">
             Gain en cours {tierTag}
           </span>
-          <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-menthe-50 text-menthe-700 border border-menthe/30 flex items-center justify-center shrink-0">
             <Clock className="w-4 h-4 stroke-[2.2]" />
           </div>
         </div>

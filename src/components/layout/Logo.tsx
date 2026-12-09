@@ -13,31 +13,14 @@ export function Logo({ className, collapsed = false, theme = "dark", subtitle }:
 
   return (
     <div className={cn("flex items-center gap-2.5 select-none", className)}>
-      {/* Pictogramme LUKAO : Forme géométrique dynamique avec accent menthe #3DDC97 */}
-      <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-nuit-800 to-nuit border border-nuit-700 shadow-sm shrink-0 overflow-hidden group">
-        <svg
-          viewBox="0 0 36 36"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="w-5 h-5 transition-transform duration-300 group-hover:scale-110"
-        >
-          {/* Forme 'L' stylisée moderne */}
-          <path
-            d="M8 8V24C8 26.2091 9.79086 28 12 28H28"
-            stroke="#3DDC97"
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Accent flèche / livraison express */}
-          <path
-            d="M17 12L25 20M25 20H18M25 20V13"
-            stroke="#FFFFFF"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      {/* Symbole officiel LUKAO : Noir anthracite (#1A1D21) & Flèche Rouge (#E53935) sur fond Blanc */}
+      <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] shadow-sm shrink-0 overflow-hidden group">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icon-192.png"
+          alt="Logo Lukao"
+          className="w-full h-full object-contain p-0.5 transition-transform duration-300 group-hover:scale-105"
+        />
       </div>
 
       {!collapsed && (
@@ -46,17 +29,17 @@ export function Logo({ className, collapsed = false, theme = "dark", subtitle }:
             <span
               className={cn(
                 "font-display font-extrabold tracking-tight text-xl leading-none",
-                isDark ? "text-white" : "text-nuit"
+                isDark ? "text-white" : "text-[#1A1D21]"
               )}
             >
               LUKAO
             </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-menthe shrink-0" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E53935] shrink-0" />
           </div>
           <span
             className={cn(
               "text-[10px] tracking-wider uppercase font-semibold mt-0.5",
-              isDark ? "text-nuit-400" : "text-nuit-500"
+              isDark ? "text-[#B0B7C0]" : "text-[#646C77]"
             )}
           >
             {subtitle || "E-COMMERCE · SÉNÉGAL"}

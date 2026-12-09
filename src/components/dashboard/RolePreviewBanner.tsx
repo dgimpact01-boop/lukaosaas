@@ -25,7 +25,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
                 : "Super-Admin"}
             </span>
           </div>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-menthe text-nuit font-extrabold">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-menthe text-white font-extrabold">
             Dakar
           </span>
         </div>
@@ -37,7 +37,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "py-1.5 px-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all text-center",
               activeRole === "revendeur"
-                ? "bg-menthe text-nuit shadow-sm font-extrabold"
+                ? "bg-menthe text-white shadow-sm font-extrabold"
                 : "text-nuit-300 hover:text-white"
             )}
           >
@@ -50,7 +50,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "py-1.5 px-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all text-center",
               activeRole === "livreur"
-                ? "bg-menthe text-nuit shadow-sm font-extrabold"
+                ? "bg-menthe text-white shadow-sm font-extrabold"
                 : "text-nuit-300 hover:text-white"
             )}
           >
@@ -63,7 +63,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "py-1.5 px-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all text-center",
               activeRole === "admin"
-                ? "bg-menthe text-nuit shadow-sm font-extrabold"
+                ? "bg-menthe text-white shadow-sm font-extrabold"
                 : "text-nuit-300 hover:text-white"
             )}
           >
@@ -84,7 +84,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
               <h2 className="text-base font-bold font-display text-white">
                 Espace actif : <span className="text-menthe">Revendeur (Vente sans stock)</span>
               </h2>
-              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-menthe text-nuit">
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-menthe text-white">
                 Vue en cours
               </span>
             </div>
@@ -100,7 +100,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shadow-sm",
               activeRole === "revendeur"
-                ? "bg-menthe text-nuit font-extrabold ring-2 ring-menthe/40"
+                ? "bg-menthe text-white font-extrabold ring-2 ring-menthe/40"
                 : "bg-nuit-700/80 hover:bg-nuit-700 text-white"
             )}
           >
@@ -113,7 +113,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shadow-sm",
               activeRole === "livreur"
-                ? "bg-menthe text-nuit font-extrabold ring-2 ring-menthe/40"
+                ? "bg-menthe text-white font-extrabold ring-2 ring-menthe/40"
                 : "bg-nuit-700/80 hover:bg-nuit-700 text-white"
             )}
           >
@@ -126,7 +126,7 @@ export function RolePreviewBanner({ activeRole, onRoleChange }: RolePreviewBanne
             className={cn(
               "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shadow-sm",
               activeRole === "admin"
-                ? "bg-menthe text-nuit font-extrabold ring-2 ring-menthe/40"
+                ? "bg-menthe text-white font-extrabold ring-2 ring-menthe/40"
                 : "bg-nuit-700/80 hover:bg-nuit-700 text-white"
             )}
           >

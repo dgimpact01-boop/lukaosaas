@@ -48,7 +48,7 @@ export function AdminBottomNav({
               )}
             />
             {activeOrdersCount > 0 && (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-menthe text-nuit text-[10px] font-black flex items-center justify-center">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-menthe text-white text-[10px] font-black flex items-center justify-center">
                 {activeOrdersCount}
               </span>
             )}

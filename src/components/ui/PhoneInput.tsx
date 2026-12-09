@@ -208,7 +208,7 @@ export function PhoneInput({
           value={countryCode}
           onChange={(e) => handleSelectCountry(e.target.value)}
           aria-label="Indicatif pays"
-          className="w-[126px] sm:w-[140px] shrink-0 px-2 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-base font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe truncate"
+          className="w-[126px] sm:w-[140px] shrink-0 px-2 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-base font-bold text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe truncate"
         >
           {COUNTRY_PHONE_RULES.map((c) => (
             <option key={c.code} value={c.code}>
@@ -225,7 +225,7 @@ export function PhoneInput({
           onChange={handleInputChange}
           maxLength={rule.maxDigits}
           placeholder={rule.placeholder}
-          className="flex-1 min-w-0 w-full px-3 py-2.5 bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl text-base font-semibold text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe tabular-nums"
+          className="flex-1 min-w-0 w-full px-3 py-2.5 bg-[#F5F6F8] border border-[#E5E7EB] rounded-xl text-base font-semibold text-nuit placeholder:text-nuit-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe tabular-nums"
         />
       </div>
 

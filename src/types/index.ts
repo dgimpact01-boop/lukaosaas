@@ -22,6 +22,7 @@ export interface TeamMember {
   vendorTier?: VendorTier;
   referralCode?: string;
   referredBy?: string;
+  telegramChatId?: string;
   permissions?: AdminPermissions;
 }
 
@@ -110,6 +111,7 @@ export interface Order {
   cashCollectedByLukao?: boolean;
   adminCashVerified?: boolean;
   vendorPaid?: boolean;
+  vendorPaidAt?: string;
   assignedDriver?: string;
   vendorName?: string;
   cancellationReason?: string;

@@ -26,6 +26,7 @@ interface AuthGateProps {
   blockedReason?: "suspendu" | "refuse";
   initialMode?: "login" | "signup" | "reset_password";
   initialInfoMessage?: string | null;
+  initialErrorMessage?: string | null;
   onBackToLanding?: () => void;
   onPasswordResetComplete?: () => void;
   onAuthenticated: () => void;
@@ -40,6 +41,7 @@ export function AuthGate({
   blockedReason = "suspendu",
   initialMode = "login",
   initialInfoMessage = null,
+  initialErrorMessage = null,
   onBackToLanding,
   onPasswordResetComplete,
   onAuthenticated,
@@ -61,6 +63,8 @@ export function AuthGate({
   const [phoneLocal, setPhoneLocal] = useState("");
   const [savedReferralCode, setSavedReferralCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const forgotEmailInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -74,7 +78,7 @@ export function AuthGate({
       if (stored) setSavedReferralCode(stored);
     }
   }, []);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(initialErrorMessage);
   const [infoMsg, setInfoMsg] = useState<string | null>(initialInfoMessage);
 
   useEffect(() => {
@@ -86,6 +90,12 @@ export function AuthGate({
       setInfoMsg(initialInfoMessage);
     }
   }, [initialInfoMessage]);
+
+  useEffect(() => {
+    if (initialErrorMessage) {
+      setErrorMsg(initialErrorMessage);
+    }
+  }, [initialErrorMessage]);
 
   if (suspendedProfileName) {
     const isRefused = blockedReason === "refuse";
@@ -103,7 +113,7 @@ export function AuthGate({
     )}&body=${encodeURIComponent(suspendedWaText)}`;
 
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F5F6F8] flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E7EB] shadow-card p-6 sm:p-8 text-center space-y-5">
           <div className="flex justify-center">
             <Logo />
@@ -133,13 +143,13 @@ export function AuthGate({
               )}
             </p>
           </div>
-          <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs text-nuit space-y-2.5">
+          <div className="p-4 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs text-nuit space-y-2.5">
             <p className="font-extrabold">Support officiel Lukao.SN</p>
             <a
               href={suspendedWaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-2.5 px-3.5 rounded-xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold flex items-center justify-between gap-2 transition-colors"
+              className="w-full py-2.5 px-3.5 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold flex items-center justify-between gap-2 transition-colors"
             >
               <span className="inline-flex items-center gap-2">
                 <MessageCircle className="w-4 h-4 shrink-0" />
@@ -265,29 +275,67 @@ export function AuthGate({
     }
   };
 
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setInfoMsg(null);
-    if (!email.trim()) {
-      setErrorMsg("Veuillez saisir votre adresse e-mail.");
+  const sendResetLinkForValidEmail = async (trimmedEmail: string) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
+      setErrorMsg(
+        "Erreur dans l'adresse e-mail : vérifiez l'orthographe et réessayez."
+      );
       return;
     }
+
     setLoading(true);
     try {
+      // 1. Vérification côté serveur (clé service_role sécurisée) que le compte existe bien
+      const checkResp = await fetch("/api/auth/check-reset-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+      const checkData = await checkResp.json().catch(() => ({}));
+
+      if (checkResp.status === 400 || checkData?.validFormat === false) {
+        setErrorMsg(
+          checkData?.error ||
+            "Erreur dans l'adresse e-mail : vérifiez l'orthographe et réessayez."
+        );
+        return;
+      }
+
+      if (!checkResp.ok) {
+        setErrorMsg(
+          checkData?.error ||
+            "Impossible de vérifier l'adresse e-mail. Réessayez."
+        );
+        return;
+      }
+
+      if (!checkData?.exists) {
+        setResetEmailSent(false);
+        setErrorMsg(
+          "Erreur : cette adresse e-mail n'est associée à aucun compte Lukao. Vérifiez l'adresse et corrigez-la."
+        );
+        return;
+      }
+
+      // 2. Compte vérifié -> envoi du lien de réinitialisation Supabase
       const supabase = getSupabaseBrowserClient();
       const redirectTo =
         typeof window !== "undefined"
-          ? `${window.location.origin}/?type=recovery`
+          ? `${window.location.origin}/reset-password`
           : undefined;
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("lukao_pending_recovery", String(Date.now()));
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
         redirectTo,
       });
       if (error) {
         setErrorMsg(error.message);
       } else {
+        setResetEmailSent(true);
         setInfoMsg(
-          `Un lien de réinitialisation a été envoyé à ${email.trim()}. Vérifiez votre boîte e-mail.`
+          `Un lien de réinitialisation a été envoyé à ${trimmedEmail}. Vérifiez votre boîte e-mail (et vos spams).`
         );
       }
     } catch {
@@ -295,6 +343,13 @@ export function AuthGate({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    await sendResetLinkForValidEmail(email.trim().toLowerCase());
   };
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
@@ -326,16 +381,20 @@ export function AuthGate({
         return;
       }
 
-      await supabase.auth.signOut();
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("lukao_password_recovery");
+        window.localStorage.removeItem("lukao_pending_recovery");
+      }
       setNewPassword("");
       setConfirmNewPassword("");
       setPassword("");
       setInfoMsg(
-        "Votre nouveau mot de passe a été enregistré avec succès ! Vous pouvez maintenant vous connecter."
+        "Votre nouveau mot de passe a été enregistré avec succès ! Redirection vers votre espace Lukao..."
       );
-      setMode("login");
       if (onPasswordResetComplete) {
-        onPasswordResetComplete();
+        setTimeout(() => {
+          onPasswordResetComplete();
+        }, 900);
       }
     } catch {
       setErrorMsg("Impossible de mettre à jour le mot de passe. Réessayez.");
@@ -345,7 +404,7 @@ export function AuthGate({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-start justify-center px-4 pt-5 pb-10 sm:pt-10">
+    <div className="min-h-screen bg-[#F5F6F8] flex items-start justify-center px-4 pt-5 pb-10 sm:pt-10">
       <div className="w-full max-w-md space-y-4">
         {/* En-tête sombre Bleu nuit Lukao.SN — cliquable pour revenir vers la Landing Page */}
         <button
@@ -372,8 +431,13 @@ export function AuthGate({
                 </span>
               )}
             </div>
-            <div className="w-11 h-11 rounded-2xl bg-menthe text-nuit font-black font-display text-lg flex items-center justify-center shrink-0">
-              L
+            <div className="w-11 h-11 rounded-2xl bg-white border border-white/20 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png"
+                alt="Logo Lukao"
+                className="w-full h-full object-contain p-1"
+              />
             </div>
           </div>
         </button>
@@ -381,7 +445,7 @@ export function AuthGate({
         {/* Formulaire Blanc pur */}
         <div className="bg-white rounded-3xl border border-[#E5E7EB] shadow-card p-6 space-y-5">
           {(mode === "login" || mode === "signup") && (
-            <div className="flex p-1 bg-[#F8FAFC] rounded-2xl border border-[#E5E7EB]">
+            <div className="flex p-1 bg-[#F5F6F8] rounded-2xl border border-[#E5E7EB]">
               <button
                 type="button"
                 onClick={() => {
@@ -443,7 +507,7 @@ export function AuthGate({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="exemple@gmail.com"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
               </div>
@@ -474,7 +538,7 @@ export function AuthGate({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                   <button
                     type="button"
@@ -498,7 +562,7 @@ export function AuthGate({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -533,7 +597,7 @@ export function AuthGate({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Ex: Mamadou Ndiaye"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
               </div>
@@ -559,7 +623,7 @@ export function AuthGate({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="exemple@gmail.com"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                 </div>
               </div>
@@ -578,7 +642,7 @@ export function AuthGate({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="6 car. min."
-                      className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                      className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                     />
                     <button
                       type="button"
@@ -612,7 +676,7 @@ export function AuthGate({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirmer"
-                      className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                      className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                     />
                     <button
                       type="button"
@@ -637,7 +701,7 @@ export function AuthGate({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -679,7 +743,7 @@ export function AuthGate({
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="6 caractères minimum"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                   <button
                     type="button"
@@ -702,7 +766,7 @@ export function AuthGate({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-nuit">
-                  Confirmer le nouveau mot de passe
+                  Confirmer le mot de passe
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -713,7 +777,7 @@ export function AuthGate({
                     value={confirmNewPassword}
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     placeholder="Confirmez le mot de passe"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-[#F5F6F8] border border-[#E5E7EB] text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
                   />
                   <button
                     type="button"
@@ -737,7 +801,7 @@ export function AuthGate({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-nuit font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -753,44 +817,91 @@ export function AuthGate({
 
           {/* MODE MOT DE PASSE OUBLIÉ */}
           {mode === "forgot_password" && (
-            <form onSubmit={handleForgotPassword} className="space-y-4">
+            <form onSubmit={handleForgotPassword} noValidate className="space-y-4">
               <div>
                 <h2 className="text-sm font-extrabold font-display text-nuit">
                   Réinitialiser votre mot de passe
                 </h2>
                 <p className="text-[11px] text-nuit-400 mt-0.5">
-                  Entrez votre adresse e-mail pour recevoir un lien sécurisé.
+                  {resetEmailSent
+                    ? "Vérifiez votre boîte e-mail ou corrigez l'adresse si nécessaire."
+                    : "Entrez votre adresse e-mail Lukao pour recevoir un lien sécurisé."}
                 </p>
               </div>
 
-              <div className="relative">
-                <Mail className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="exemple@gmail.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 focus:ring-menthe"
-                />
-              </div>
+              {!resetEmailSent ? (
+                <>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-nuit-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={forgotEmailInputRef}
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (errorMsg) setErrorMsg(null);
+                      }}
+                      placeholder="exemple@gmail.com"
+                      className={`w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F8F7F6] border text-base font-medium text-nuit focus:bg-white focus:outline-none focus:ring-2 ${
+                        errorMsg
+                          ? "border-red-400 focus:ring-red-400"
+                          : "border-[#E5E7EB] focus:ring-menthe"
+                      }`}
+                    />
+                  </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-2xl bg-nuit hover:bg-nuit-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <span>Envoyer le lien de réinitialisation</span>
-                )}
-              </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  >
+                    {loading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <span>Envoyer le lien de réinitialisation</span>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="p-3 rounded-2xl bg-[#F8F7F6] border border-[#E5E7EB] text-xs text-nuit flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-nuit-500 shrink-0" />
+                    <span className="font-bold truncate">{email.trim().toLowerCase()}</span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 rounded-2xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  >
+                    {loading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <span>Renvoyer le lien</span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setResetEmailSent(false);
+                      setInfoMsg(null);
+                      setErrorMsg(null);
+                      setTimeout(() => forgotEmailInputRef.current?.focus(), 50);
+                    }}
+                    className="w-full py-2.5 rounded-2xl bg-[#F4F1EE] hover:bg-[#EAE5DF] border border-[#E6E1DB] text-nuit font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                  >
+                    <span>Corriger l&apos;adresse e-mail</span>
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={() => {
                   setMode("login");
+                  setResetEmailSent(false);
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}

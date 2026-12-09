@@ -10,16 +10,16 @@ interface BadgeProps {
 }
 
 export function Badge({ children, variant = "default", className, dot }: BadgeProps) {
-  // Palette stricte : Blanc pur #FFFFFF de base, bordures très légères, touches menthe #3DDC97
+  // Palette stricte : Blanc pur #FFFFFF de base, bordures très légères, touches menthe #E53935
   const variantStyles = {
     default: "bg-white text-nuit border border-[#E2E8F0] shadow-sm",
     success: "bg-menthe-50 text-menthe-700 border border-menthe/30 font-semibold",
     warning: "bg-white text-nuit border border-[#E2E8F0] shadow-sm font-medium",
     danger: "bg-white text-alerte-texte border border-[#FECACA] shadow-sm font-medium",
-    info: "bg-white text-[#0369A1] border border-[#BAE6FD] shadow-sm font-medium",
+    info: "bg-white text-[#1A1D21] border border-[#E5E7EB] shadow-sm font-medium",
     neutral: "bg-white text-nuit-600 border border-[#E2E8F0] shadow-sm font-medium",
-    wave: "bg-white text-[#0284C7] border border-[#BAE6FD] shadow-sm font-medium",
-    orange: "bg-white text-[#C2410C] border border-[#FED7AA] shadow-sm font-medium",
+    wave: "bg-white text-[#1A1D21] border border-[#E5E7EB] shadow-sm font-medium",
+    orange: "bg-white text-[#B71C1C] border border-[#FECACA] shadow-sm font-medium",
   };
 
   const dotStyles = {
@@ -27,10 +27,10 @@ export function Badge({ children, variant = "default", className, dot }: BadgePr
     success: "bg-menthe",
     warning: "bg-attente",
     danger: "bg-alerte",
-    info: "bg-[#0284C7]",
+    info: "bg-[#1A1D21]",
     neutral: "bg-nuit-400",
-    wave: "bg-[#1DA1F2]",
-    orange: "bg-[#FF7900]",
+    wave: "bg-[#1A1D21]",
+    orange: "bg-[#E53935]",
   };
 
   return (

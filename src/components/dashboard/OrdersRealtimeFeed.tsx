@@ -101,7 +101,7 @@ export function OrdersRealtimeFeed({
             className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors font-bold ${
               activeFilter === tab
                 ? "bg-nuit text-white shadow-xs"
-                : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F8FAFC] border border-[#E5E7EB]"
+                : "bg-white text-nuit-500 hover:text-nuit hover:bg-[#F5F6F8] border border-[#E5E7EB]"
             }`}
           >
             {tab}
@@ -164,13 +164,13 @@ export function OrdersRealtimeFeed({
                   )}
                   {(order.deliveryStatus === "Confirmée" ||
                     order.deliveryStatus === "En préparation") && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-nuit-50 text-[#1A1D21] border border-nuit-200">
                       Confirmée
                     </span>
                   )}
                   {(order.deliveryStatus === "En route" ||
                     order.deliveryStatus === "En cours") && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-menthe-50 text-menthe-700 border border-menthe/30">
                       En route
                     </span>
                   )}
@@ -203,7 +203,7 @@ export function OrdersRealtimeFeed({
                 </div>
 
                 {/* Ligne 4 : Boîte Produit & Gain */}
-                <div className="bg-[#F8FAFC] p-3 rounded-xl border border-[#F1F5F9] flex items-center justify-between text-xs">
+                <div className="bg-[#F5F6F8] p-3 rounded-xl border border-[#F1F5F9] flex items-center justify-between text-xs">
                   <div>
                     <div className="font-bold text-nuit">{order.itemsSummary}</div>
                     <div className="text-[11px] text-nuit-400 mt-0.5">
