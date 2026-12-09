@@ -129,7 +129,7 @@ export function Topbar({
       : "Super-Admin";
 
   return (
-    <header className="sticky top-0 z-30 shrink-0 flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8 bg-white border-b border-[#E5E7EB] shadow-2xs">
+    <header className="sticky top-0 z-30 shrink-0 flex items-center justify-between min-h-[68px] lg:h-16 safe-top-bar px-4 sm:px-6 lg:px-8 bg-white border-b border-[#E5E7EB] shadow-2xs">
       {/* ===================== GAUCHE : Mobile = Logo + Badge + Bonjour | Desktop = Indicateurs temps réel & versement ===================== */}
       <div className="flex items-center gap-3 min-w-0">
         {/* En-tête mobile (logo LUKAO + badge (S)/Pro + Bonjour) */}

@@ -15,11 +15,22 @@
     --lukao-border: #E5E7EB;
   }
 
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   body {
     background-color: #F8F7F6;
     color: #1A1D21;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
   }
 
   /* Anti-zoom automatique sur mobile (iOS Safari / Android) */
@@ -27,6 +38,65 @@
   select,
   textarea {
     font-size: 16px !important;
+  }
+}
+
+/* ============================================================================
+   SAFE-AREA MOBILE (iPhone / Android PWA / encoche / barre système)
+   ============================================================================ */
+.safe-top-bar {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  padding-bottom: 12px;
+}
+
+.safe-top-page {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+}
+
+@media (min-width: 1024px) {
+  .safe-top-bar {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* ============================================================================
+   ÉCHELLE TYPOGRAPHIQUE MOBILE ÉQUILIBRÉE (lisible, ni trop petite ni trop grande)
+   ============================================================================ */
+@media (max-width: 639px) {
+  .text-\[9px\],
+  .text-\[10px\] {
+    font-size: 0.72rem !important; /* ~11.5px au lieu de 9-10px */
+    line-height: 1.35 !important;
+  }
+
+  .text-\[11px\] {
+    font-size: 0.78rem !important; /* ~12.5px au lieu de 11px */
+    line-height: 1.4 !important;
+  }
+
+  .text-xs {
+    font-size: 0.84rem !important; /* ~13.5px au lieu de 12px */
+    line-height: 1.45 !important;
+  }
+
+  .text-sm {
+    font-size: 0.92rem !important; /* ~14.7px */
+    line-height: 1.45 !important;
+  }
+
+  .text-3xl {
+    font-size: 1.65rem !important; /* ~26.4px, proportionné sur petit écran */
+    line-height: 1.2 !important;
+  }
+
+  .text-4xl {
+    font-size: 1.9rem !important; /* ~30.4px */
+    line-height: 1.16 !important;
   }
 }
 

@@ -32,7 +32,7 @@ export function BottomNav({
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E5E7EB] lg:hidden shadow-[0_-4px_16px_rgba(26,29,33,0.06)] px-2 pb-safe">
-      <div className="grid grid-cols-4 items-center h-16 max-w-md mx-auto">
+      <div className="grid grid-cols-4 items-center min-h-[64px] max-w-md mx-auto">
         {/* 1. Commandes */}
         <button
           type="button"

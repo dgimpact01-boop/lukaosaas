@@ -113,7 +113,7 @@ export function AuthGate({
     )}&body=${encodeURIComponent(suspendedWaText)}`;
 
     return (
-      <div className="min-h-screen bg-[#F5F6F8] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F8F7F6] flex items-center justify-center px-4 pb-8 safe-top-page">
         <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E7EB] shadow-card p-6 sm:p-8 text-center space-y-5">
           <div className="flex justify-center">
             <Logo />
@@ -404,7 +404,7 @@ export function AuthGate({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6F8] flex items-start justify-center px-4 pt-5 pb-10 sm:pt-10">
+    <div className="min-h-screen bg-[#F8F7F6] flex items-start justify-center px-4 pb-10 safe-top-page sm:pt-10">
       <div className="w-full max-w-md space-y-4">
         {/* En-tête sombre Bleu nuit Lukao.SN — cliquable pour revenir vers la Landing Page */}
         <button
