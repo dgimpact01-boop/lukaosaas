@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Loader2, Clock, LogOut, MessageCircle, Mail } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
@@ -113,6 +113,58 @@ export default function DashboardPage() {
   const [marketingProduct, setMarketingProduct] = useState<Product | null>(null);
   const [isUpgradeProOpen, setIsUpgradeProOpen] = useState(false);
 
+  const currentProfileRef = useRef<TeamMember | null>(null);
+  const lastSilentSyncRef = useRef<number>(0);
+  const silentSyncInFlightRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    currentProfileRef.current = currentProfile;
+  }, [currentProfile]);
+
+  const syncWorkspaceSilently = useCallback(async (force = false) => {
+    const profile = currentProfileRef.current;
+    if (!profile || profile.status !== "actif") return;
+    const now = Date.now();
+    if (!force && (silentSyncInFlightRef.current || now - lastSilentSyncRef.current < 1500)) {
+      return;
+    }
+    silentSyncInFlightRef.current = true;
+    lastSilentSyncRef.current = now;
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        supabase.realtime.setAuth(session.access_token);
+      }
+
+      const [workspace, urgentList, refSummary] = await Promise.all([
+        fetchAllWorkspaceData(),
+        fetchUrgentPayoutRequests(),
+        fetchReferralSummary(profile.id),
+      ]);
+      setOrders(workspace.orders);
+      setProducts(workspace.products);
+      setTeam(workspace.team);
+      setNotifications(workspace.notifications);
+      setUrgentRequests(urgentList);
+      setReferralsCount(refSummary.referralsCount);
+      setProReferralsCount(refSummary.proReferralsCount);
+      setReferralBonuses(refSummary.bonuses);
+      setSelectedOrder((curr) =>
+        curr ? workspace.orders.find((o) => o.id === curr.id) ?? null : null
+      );
+      setMarketingProduct((curr) =>
+        curr ? workspace.products.find((p) => p.id === curr.id) ?? null : null
+      );
+    } catch (err) {
+      console.error("[Lukao Realtime] Erreur resynchronisation silencieuse:", err);
+    } finally {
+      silentSyncInFlightRef.current = false;
+    }
+  }, []);
+
   const loadSessionAndData = useCallback(async () => {
     setAuthLoading(true);
     try {
@@ -152,6 +204,7 @@ export default function DashboardPage() {
 
       setIsAuthenticated(true);
       setAccessToken(session.access_token);
+      supabase.realtime.setAuth(session.access_token);
       setAuthErrorMessage(null);
       setCurrentProfile(profile);
 
@@ -242,6 +295,7 @@ export default function DashboardPage() {
         setNotifications([]);
       } else {
         setAccessToken(session.access_token);
+        supabase.realtime.setAuth(session.access_token);
       }
     });
 
@@ -250,27 +304,60 @@ export default function DashboardPage() {
     };
   }, [loadSessionAndData]);
 
-  // Abonnements Supabase Realtime sur orders, products, profiles et notifications
+  // Abonnements Supabase Realtime sur orders, products, profiles, notifications, urgent_payout_requests et referral_bonuses
+  const currentProfileId = currentProfile?.id ?? null;
+  const currentProfileStatus = currentProfile?.status ?? null;
+
   useEffect(() => {
-    if (!isAuthenticated || !currentProfile || currentProfile.status === "suspendu") {
+    if (!isAuthenticated || !currentProfileId || currentProfileStatus === "suspendu") {
       return;
     }
 
     const supabase = getSupabaseBrowserClient();
+    let isDisposed = false;
+    let needsResyncOnSubscribe = false;
+
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!isDisposed && session?.access_token) {
+        supabase.realtime.setAuth(session.access_token);
+      }
+    });
+
     const channel = supabase
-      .channel("lukao-realtime-sync")
+      .channel(`lukao-realtime-sync-${currentProfileId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            const next = mapOrderRow(payload.new as OrderRow);
+            const raw = payload.new as OrderRow & { is_archived?: boolean | null };
+            if (raw.is_archived) return;
+            const next = mapOrderRow(raw);
             setOrders((prev) =>
-              prev.some((o) => o.id === next.id) ? prev : [next, ...prev]
+              prev.some((o) => o.id === next.id)
+                ? prev.map((o) => (o.id === next.id ? next : o))
+                : [next, ...prev]
             );
           } else if (payload.eventType === "UPDATE") {
-            const next = mapOrderRow(payload.new as OrderRow);
-            setOrders((prev) => prev.map((o) => (o.id === next.id ? next : o)));
+            const raw = payload.new as OrderRow & { is_archived?: boolean | null };
+            if (raw.is_archived) {
+              setOrders((prev) => prev.filter((o) => o.id !== raw.id));
+              setSelectedOrder((curr) => (curr?.id === raw.id ? null : curr));
+              return;
+            }
+            const next = mapOrderRow(raw);
+            setOrders((prev) =>
+              prev.some((o) => o.id === next.id)
+                ? prev.map((o) => (o.id === next.id ? next : o))
+                : [next, ...prev]
+            );
+            setSelectedOrder((curr) => (curr?.id === next.id ? next : curr));
+          } else if (payload.eventType === "DELETE") {
+            const oldId = (payload.old as { id?: string } | null)?.id;
+            if (oldId) {
+              setOrders((prev) => prev.filter((o) => o.id !== oldId));
+              setSelectedOrder((curr) => (curr?.id === oldId ? null : curr));
+            }
           }
         }
       )
@@ -281,15 +368,23 @@ export default function DashboardPage() {
           if (payload.eventType === "INSERT") {
             const next = mapProductRow(payload.new as ProductRow);
             setProducts((prev) =>
-              prev.some((p) => p.id === next.id) ? prev : [next, ...prev]
+              prev.some((p) => p.id === next.id)
+                ? prev.map((p) => (p.id === next.id ? next : p))
+                : [next, ...prev]
             );
           } else if (payload.eventType === "UPDATE") {
             const next = mapProductRow(payload.new as ProductRow);
-            setProducts((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+            setProducts((prev) =>
+              prev.some((p) => p.id === next.id)
+                ? prev.map((p) => (p.id === next.id ? next : p))
+                : [next, ...prev]
+            );
+            setMarketingProduct((curr) => (curr?.id === next.id ? next : curr));
           } else if (payload.eventType === "DELETE") {
-            const oldId = (payload.old as { id?: string })?.id;
+            const oldId = (payload.old as { id?: string } | null)?.id;
             if (oldId) {
               setProducts((prev) => prev.filter((p) => p.id !== oldId));
+              setMarketingProduct((curr) => (curr?.id === oldId ? null : curr));
             }
           }
         }
@@ -298,32 +393,35 @@ export default function DashboardPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "profiles" },
         (payload) => {
+          const activeProfile = currentProfileRef.current;
           if (payload.eventType === "INSERT") {
             const next = mapProfileRow(payload.new as ProfileRow);
             setTeam((prev) =>
-              prev.some((m) => m.id === next.id) ? prev : [next, ...prev]
+              prev.some((m) => m.id === next.id)
+                ? prev.map((m) => (m.id === next.id ? next : m))
+                : [next, ...prev]
             );
           } else if (payload.eventType === "UPDATE") {
             const next = mapProfileRow(payload.new as ProfileRow);
-            setTeam((prev) => prev.map((m) => (m.id === next.id ? next : m)));
-            if (currentProfile && next.id === currentProfile.id) {
-              const wasPending = currentProfile.status === "en_attente";
+            setTeam((prev) =>
+              prev.some((m) => m.id === next.id)
+                ? prev.map((m) => (m.id === next.id ? next : m))
+                : [next, ...prev]
+            );
+            if (activeProfile && next.id === activeProfile.id) {
+              const wasPending = activeProfile.status === "en_attente";
               setCurrentProfile(next);
               if (wasPending && next.status === "actif") {
                 setActiveRole(mapRoleToUserRole(next.role));
-                void fetchAllWorkspaceData().then((workspace) => {
-                  setOrders(workspace.orders);
-                  setProducts(workspace.products);
-                  setTeam(workspace.team);
-                  setNotifications(workspace.notifications);
-                });
+                currentProfileRef.current = next;
+                void syncWorkspaceSilently(true);
               }
             }
           } else if (payload.eventType === "DELETE") {
             const deletedId = (payload.old as { id?: string } | null)?.id;
             if (deletedId) {
               setTeam((prev) => prev.filter((m) => m.id !== deletedId));
-              if (currentProfile && deletedId === currentProfile.id) {
+              if (activeProfile && deletedId === activeProfile.id) {
                 void supabase.auth.signOut();
                 setIsAuthenticated(false);
                 setCurrentProfile(null);
@@ -343,23 +441,95 @@ export default function DashboardPage() {
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications" },
+        { event: "*", schema: "public", table: "notifications" },
         (payload) => {
-          const next = mapNotificationRow(payload.new as NotificationRow);
-          setNotifications((prev) =>
-            prev.some((n) => n.id === next.id) ? prev : [next, ...prev]
-          );
-          setBellPulse(true);
-          playNotificationPing();
-          setTimeout(() => setBellPulse(false), 1800);
+          if (payload.eventType === "INSERT") {
+            const next = mapNotificationRow(payload.new as NotificationRow);
+            setNotifications((prev) =>
+              prev.some((n) => n.id === next.id) ? prev : [next, ...prev]
+            );
+            setBellPulse(true);
+            playNotificationPing();
+            setTimeout(() => setBellPulse(false), 1800);
+          } else if (payload.eventType === "UPDATE") {
+            const next = mapNotificationRow(payload.new as NotificationRow);
+            setNotifications((prev) =>
+              prev.map((n) => (n.id === next.id ? next : n))
+            );
+          } else if (payload.eventType === "DELETE") {
+            const oldId = (payload.old as { id?: string } | null)?.id;
+            if (oldId) {
+              setNotifications((prev) => prev.filter((n) => n.id !== oldId));
+            }
+          }
         }
       )
-      .subscribe();
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "urgent_payout_requests" },
+        () => {
+          void fetchUrgentPayoutRequests().then(setUrgentRequests);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "referral_bonuses" },
+        () => {
+          const activeId = currentProfileRef.current?.id;
+          if (!activeId) return;
+          void fetchReferralSummary(activeId).then((refSummary) => {
+            setReferralsCount(refSummary.referralsCount);
+            setProReferralsCount(refSummary.proReferralsCount);
+            setReferralBonuses(refSummary.bonuses);
+          });
+        }
+      )
+      .subscribe((status) => {
+        if (isDisposed) return;
+        if (status === "SUBSCRIBED") {
+          if (needsResyncOnSubscribe) {
+            needsResyncOnSubscribe = false;
+            void syncWorkspaceSilently(true);
+          }
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          needsResyncOnSubscribe = true;
+          void syncWorkspaceSilently(false);
+        }
+      });
+
+    // Resynchronisation silencieuse au retour sur l'application (mobile / PWA / changement d'onglet / retour réseau)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void syncWorkspaceSilently(false);
+      }
+    };
+    const handleFocus = () => {
+      void syncWorkspaceSilently(false);
+    };
+    const handleOnline = () => {
+      void syncWorkspaceSilently(true);
+    };
+
+    if (typeof window !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      window.addEventListener("focus", handleFocus);
+      window.addEventListener("online", handleOnline);
+    }
 
     return () => {
+      isDisposed = true;
+      if (typeof window !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        window.removeEventListener("focus", handleFocus);
+        window.removeEventListener("online", handleOnline);
+      }
       void supabase.removeChannel(channel);
     };
-  }, [isAuthenticated, currentProfile]);
+  }, [isAuthenticated, currentProfileId, currentProfileStatus, syncWorkspaceSilently]);
 
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
