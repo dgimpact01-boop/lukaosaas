@@ -103,6 +103,11 @@ export async function POST(request: Request) {
       });
     }
 
+    // En production, ne jamais appeler getUpdates (conflit avec /api/telegram/webhook)
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+      return NextResponse.json({ ok: true, linked: false, source: "webhook" });
+    }
+
     // 2. Fallback getUpdates (fonctionne en local sur localhost sans domaine public)
     const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
     if (!botToken) {

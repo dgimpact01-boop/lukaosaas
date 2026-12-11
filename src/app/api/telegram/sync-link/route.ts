@@ -109,7 +109,7 @@ async function handleSyncLink(profileId: string) {
     );
   }
 
-  // 1. Vérifie d'abord si le profil est déjà lié en base (ex: via webhook en production)
+  // 1. Vérifie d'abord si le profil est déjà lié en base (mis à jour par /api/telegram/webhook en production)
   const check = await callProfileLink({ action: "check", profileId });
   if (check.linked && check.telegramChatId) {
     return NextResponse.json({
@@ -120,19 +120,24 @@ async function handleSyncLink(profileId: string) {
     });
   }
 
+  // En production (Vercel / www.lukao.app), le webhook /api/telegram/webhook gère les /start.
+  // NE JAMAIS appeler getUpdates ni deleteWebhook en production, sinon cela supprimerait le webhook !
+  const isProduction =
+    process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+  if (isProduction) {
+    return NextResponse.json({ ok: true, linked: false, source: "webhook" });
+  }
+
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!botToken) {
     return NextResponse.json({ ok: true, linked: false });
   }
 
-  // 2. En local (localhost), s'assure qu'aucun webhook ne bloque getUpdates
+  // 2. Uniquement en local (localhost), utilise getUpdates pour tester sans domaine public
   let updatesData: TelegramUpdatesResponse = await fetchTelegramUpdates(
     botToken
   ).catch(() => ({}));
-  if (
-    !updatesData?.ok &&
-    (updatesData?.error_code === 409 || process.env.NODE_ENV !== "production")
-  ) {
+  if (!updatesData?.ok && updatesData?.error_code === 409) {
     await fetch(
       `https://api.telegram.org/bot${botToken}/deleteWebhook?drop_pending_updates=false`,
       { cache: "no-store" }
