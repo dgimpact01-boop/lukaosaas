@@ -9,9 +9,14 @@ import {
   RefreshCw,
   Unlink,
   ChevronDown,
+  Copy,
+  Check,
 } from "lucide-react";
+import { fetchCurrentUserProfile } from "@/lib/supabase/data";
 
 const TELEGRAM_BOT_USERNAME = "lukao_sn_bot";
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface TelegramSyncCardProps {
   profileId?: string;
@@ -28,6 +33,9 @@ export function TelegramSyncCard({
   onSaveTelegramChatId,
   onSyncedChatId,
 }: TelegramSyncCardProps) {
+  const [resolvedProfileId, setResolvedProfileId] = useState<string>(
+    profileId && UUID_REGEX.test(profileId.trim()) ? profileId.trim() : ""
+  );
   const [connectedId, setConnectedId] = useState<string>(telegramChatId || "");
   const [manualInput, setManualInput] = useState<string>(telegramChatId || "");
   const [showManual, setShowManual] = useState(false);
@@ -36,10 +44,33 @@ export function TelegramSyncCard({
   const [checkingOnce, setCheckingOnce] = useState(false);
   const [savingManual, setSavingManual] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [copiedStartCmd, setCopiedStartCmd] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Garantit que resolvedProfileId est toujours un UUID valide (repli auto Supabase si prop vide)
+  useEffect(() => {
+    if (profileId && UUID_REGEX.test(profileId.trim())) {
+      setResolvedProfileId(profileId.trim());
+      return;
+    }
+    let active = true;
+    void fetchCurrentUserProfile().then(({ profile }) => {
+      if (!active || !profile?.id) return;
+      if (UUID_REGEX.test(profile.id.trim())) {
+        setResolvedProfileId(profile.id.trim());
+      }
+      if (profile.telegramChatId && !telegramChatId) {
+        setConnectedId(profile.telegramChatId);
+        setManualInput(profile.telegramChatId);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [profileId, telegramChatId]);
 
   useEffect(() => {
     setConnectedId(telegramChatId || "");
@@ -65,11 +96,11 @@ export function TelegramSyncCard({
 
   const checkTelegramSync = useCallback(
     async (silent = false): Promise<boolean> => {
-      if (!profileId) return false;
+      if (!resolvedProfileId) return false;
       if (!silent) setCheckingOnce(true);
       try {
         const resp = await fetch(
-          `/api/telegram/sync-link?profileId=${encodeURIComponent(profileId)}`,
+          `/api/telegram/sync-link?profileId=${encodeURIComponent(resolvedProfileId)}`,
           { cache: "no-store" }
         );
         const data = await resp.json().catch(() => ({}));
@@ -97,12 +128,12 @@ export function TelegramSyncCard({
         if (!silent) setCheckingOnce(false);
       }
     },
-    [profileId, onSyncedChatId, stopPolling]
+    [resolvedProfileId, onSyncedChatId, stopPolling]
   );
 
   // Vérification instantanée dès que l'utilisateur revient de l'app Telegram vers Lukao (mobile / PWA)
   useEffect(() => {
-    if (!isPolling || !profileId) return;
+    if (!isPolling || !resolvedProfileId) return;
 
     const handleReturnToApp = () => {
       if (document.visibilityState === "visible") {
@@ -116,22 +147,26 @@ export function TelegramSyncCard({
       document.removeEventListener("visibilitychange", handleReturnToApp);
       window.removeEventListener("focus", handleReturnToApp);
     };
-  }, [isPolling, profileId, checkTelegramSync]);
+  }, [isPolling, resolvedProfileId, checkTelegramSync]);
 
   // Vérification silencieuse au montage si le profil vient d'être lié avant un rechargement mobile
   useEffect(() => {
-    if (profileId && !telegramChatId) {
+    if (resolvedProfileId && !telegramChatId) {
       void checkTelegramSync(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId]);
+  }, [resolvedProfileId]);
 
-  const deepLink = profileId
-    ? `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${encodeURIComponent(profileId)}`
-    : `https://t.me/${TELEGRAM_BOT_USERNAME}`;
+  // Jeton alphanumérique pur (32 car. hex sans tirets) : 100 % préservé par tous les clients Telegram iOS/Android
+  const startToken = resolvedProfileId
+    ? resolvedProfileId.replace(/-/g, "").toLowerCase()
+    : "";
+  const deepLink = startToken
+    ? `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${startToken}`
+    : "";
 
   const startPolling = () => {
-    if (!profileId) return;
+    if (!resolvedProfileId) return;
 
     stopPolling();
     setIsPolling(true);
@@ -264,39 +299,83 @@ export function TelegramSyncCard({
           </div>
         </div>
       ) : (
-        /* État NON CONNECTÉ : Lien natif <a> vers https://t.me/lukao_sn_bot?start=PROFILE_ID (compatible mobile/PWA) */
+        /* État NON CONNECTÉ : Lien natif <a> vers https://t.me/lukao_sn_bot?start=<startToken> (jamais vide) */
         <div className="space-y-2.5">
-          <a
-            href={deepLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={startPolling}
-            className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
-          >
-            <Send className="w-4 h-4" />
-            <span>Activer mes alertes Telegram</span>
-            <ExternalLink className="w-3.5 h-3.5 opacity-85" />
-          </a>
+          {deepLink ? (
+            <a
+              href={deepLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={startPolling}
+              className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+            >
+              <Send className="w-4 h-4" />
+              <span>Activer mes alertes Telegram</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="w-full py-3 px-4 rounded-xl bg-nuit/60 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 opacity-75 cursor-not-allowed"
+            >
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Préparation du lien Telegram...</span>
+            </button>
+          )}
 
           {isPolling && (
-            <div className="p-3 rounded-xl bg-[#F4F1EE] border border-[#E6E1DB] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-nuit font-bold">
-                <Loader2 className="w-4 h-4 animate-spin text-menthe shrink-0" />
-                <span>
-                  Cliquez sur <strong>Démarrer</strong> dans Telegram... ({pollSecondsLeft}s)
-                </span>
+            <div className="p-3 rounded-xl bg-[#F4F1EE] border border-[#E6E1DB] space-y-2 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-nuit font-bold">
+                  <Loader2 className="w-4 h-4 animate-spin text-menthe shrink-0" />
+                  <span>
+                    Cliquez sur <strong>Démarrer</strong> dans Telegram... ({pollSecondsLeft}s)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingOnce}
+                  onClick={() => void checkTelegramSync(false)}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-nuit text-[11px] font-extrabold hover:bg-[#F8F7F6] shrink-0"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${checkingOnce ? "animate-spin" : ""}`}
+                  />
+                  <span>Vérifier maintenant</span>
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={checkingOnce}
-                onClick={() => void checkTelegramSync(false)}
-                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-nuit text-[11px] font-extrabold hover:bg-[#F8F7F6] shrink-0"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${checkingOnce ? "animate-spin" : ""}`}
-                />
-                <span>Vérifier maintenant</span>
-              </button>
+              {startToken && (
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#E6E1DB] text-[11px] text-nuit-500">
+                  <span className="truncate">
+                    Si le bouton Démarrer n&apos;apparaît pas, envoyez la commande :
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cmd = `/start ${startToken}`;
+                      if (navigator?.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(cmd);
+                      }
+                      setCopiedStartCmd(true);
+                      setTimeout(() => setCopiedStartCmd(false), 2500);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold shrink-0"
+                  >
+                    {copiedStartCmd ? (
+                      <>
+                        <Check className="w-3 h-3 text-menthe" />
+                        <span>Copié</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copier /start</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

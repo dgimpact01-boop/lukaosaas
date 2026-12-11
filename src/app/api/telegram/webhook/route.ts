@@ -3,6 +3,19 @@ import { createClient } from "@supabase/supabase-js";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMPACT_UUID_REGEX = /^[0-9a-f]{32}$/i;
+
+function normalizeProfileUuid(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^lk_/i, "");
+  if (UUID_REGEX.test(cleaned)) {
+    return cleaned.toLowerCase();
+  }
+  if (COMPACT_UUID_REGEX.test(cleaned)) {
+    const h = cleaned.toLowerCase();
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  return null;
+}
 
 async function sendTelegramReply(botToken: string, chatId: string, text: string) {
   try {
@@ -125,7 +138,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, linked: false, reason: "missing_param" });
     }
 
-    if (!UUID_REGEX.test(param)) {
+    const normalizedProfileId = normalizeProfileUuid(param);
+    if (!normalizedProfileId) {
       console.warn(
         `[Lukao Telegram Webhook] Paramètre /start invalide reçu de chat=${chatId}: "${param}"`
       );
@@ -139,11 +153,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, linked: false, reason: "invalid_param" });
     }
 
-    const saved = await saveTelegramChatIdForProfile(param, chatId);
+    const saved = await saveTelegramChatIdForProfile(normalizedProfileId, chatId);
 
     if (saved.ok) {
       console.log(
-        `[Lukao Telegram Webhook] Liaison réussie profileId=${param} chatId=${chatId} role=${saved.role || "unknown"}`
+        `[Lukao Telegram Webhook] Liaison réussie profileId=${normalizedProfileId} chatId=${chatId} role=${saved.role || "unknown"}`
       );
       if (botToken) {
         const isDriver = (saved.role || "").toLowerCase() === "livreur";
@@ -155,7 +169,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         linked: true,
-        profileId: param,
+        profileId: normalizedProfileId,
         chatId,
       });
     }
@@ -172,7 +186,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: false,
       linked: false,
-      profileId: param,
+      profileId: normalizedProfileId,
       error: saved.error || "link_failed",
     });
   } catch (err) {

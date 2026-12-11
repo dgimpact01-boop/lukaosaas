@@ -149,12 +149,13 @@ async function handleSyncLink(profileId: string) {
     return NextResponse.json({ ok: true, linked: false });
   }
 
-  // 3. Cherche le message le plus récent contenant `/start <profileId>`
+  // 3. Cherche le message le plus récent contenant `/start <profileId>` (avec ou sans tirets)
+  const compactProfileId = profileId.replace(/-/g, "").toLowerCase();
   const matchingUpdate = [...updatesData.result].reverse().find((u) => {
     const txt = (u?.message?.text || "").trim();
-    if (!txt.startsWith("/start")) return false;
-    const arg = (txt.split(/\s+/)[1] || "").trim();
-    return arg.toLowerCase() === profileId.toLowerCase();
+    if (!/^\/start(@\w+)?(\s|$)/i.test(txt)) return false;
+    const arg = txt.replace(/^\/start(@\w+)?/i, "").trim().replace(/^lk_/i, "").toLowerCase();
+    return arg === profileId.toLowerCase() || arg === compactProfileId;
   });
 
   const matchedChatId = matchingUpdate?.message?.chat?.id
