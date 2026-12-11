@@ -14,9 +14,9 @@ async function callProfileLink(
   telegramChatId?: string | null;
   role?: string | null;
 }> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!supabaseUrl) return { ok: false };
 
   try {
@@ -25,31 +25,36 @@ async function callProfileLink(
         auth: { autoRefreshToken: false, persistSession: false },
       });
       if (body.action === "check") {
-        const { data } = await admin
+        const { data, error } = await admin
           .from("profiles")
           .select("id, role, telegram_chat_id")
           .eq("id", body.profileId)
           .maybeSingle();
-        return {
-          ok: true,
-          linked: Boolean(data?.telegram_chat_id),
-          telegramChatId: data?.telegram_chat_id || null,
-          role: data?.role || null,
-        };
+        if (!error && data) {
+          return {
+            ok: true,
+            linked: Boolean(data.telegram_chat_id),
+            telegramChatId: data.telegram_chat_id || null,
+            role: data.role || null,
+          };
+        }
+      } else {
+        const { data, error } = await admin
+          .from("profiles")
+          .update({ telegram_chat_id: body.chatId })
+          .eq("id", body.profileId)
+          .select("id, role, telegram_chat_id")
+          .maybeSingle();
+        if (!error && data) {
+          return {
+            ok: true,
+            linked: true,
+            telegramChatId: data.telegram_chat_id,
+            role: data.role,
+          };
+        }
       }
-      const { data, error } = await admin
-        .from("profiles")
-        .update({ telegram_chat_id: body.chatId })
-        .eq("id", body.profileId)
-        .select("id, role, telegram_chat_id")
-        .maybeSingle();
-      if (error || !data) return { ok: false };
-      return {
-        ok: true,
-        linked: true,
-        telegramChatId: data.telegram_chat_id,
-        role: data.role,
-      };
+      // Si Voie 1 échoue ou ne trouve rien (ex: clé non service_role / RLS), bascule sur Voie 2
     }
 
     const resp = await fetch(`${supabaseUrl}/functions/v1/link-telegram-profile`, {

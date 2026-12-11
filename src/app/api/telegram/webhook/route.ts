@@ -46,9 +46,9 @@ async function saveTelegramChatIdForProfile(
   profileId: string,
   chatId: string
 ): Promise<{ ok: boolean; role?: string | null; error?: string }> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!supabaseUrl) {
     console.error("[Lukao Telegram Webhook] NEXT_PUBLIC_SUPABASE_URL manquant.");
@@ -61,24 +61,36 @@ async function saveTelegramChatIdForProfile(
       const admin = createClient(supabaseUrl, serviceRoleKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
-      const { data, error } = await admin
+
+      // Recherche par id (public.profiles.id) puis par auth_user_id si besoin
+      const byId = await admin
         .from("profiles")
         .update({ telegram_chat_id: chatId })
         .eq("id", profileId)
         .select("id, role")
         .maybeSingle();
 
-      if (error || !data) {
-        console.error(
-          `[Lukao Telegram Webhook] Profil introuvable ou erreur update (${profileId}):`,
-          error?.message || "no_row"
-        );
-        return { ok: false, error: error?.message || "not_found" };
+      if (!byId.error && byId.data) {
+        return { ok: true, role: byId.data.role };
       }
-      return { ok: true, role: data.role };
+
+      const byAuth = await admin
+        .from("profiles")
+        .update({ telegram_chat_id: chatId })
+        .eq("auth_user_id", profileId)
+        .select("id, role")
+        .maybeSingle();
+
+      if (!byAuth.error && byAuth.data) {
+        return { ok: true, role: byAuth.data.role };
+      }
+
+      console.warn(
+        `[Lukao Telegram Webhook] Voie 1 sans résultat pour ${profileId} (${byId.error?.message || "0 ligne / RLS"}), bascule vers Edge Function link-telegram-profile.`
+      );
     }
 
-    // Voie 2 : fallback sécurisé via l'Edge Function Supabase (qui détient service_role)
+    // Voie 2 : fallback automatique via l'Edge Function Supabase (qui possède la vraie clé service_role)
     const resp = await fetch(`${supabaseUrl}/functions/v1/link-telegram-profile`, {
       method: "POST",
       headers: {
