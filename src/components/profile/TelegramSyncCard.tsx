@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Send,
   CheckCircle2,
@@ -10,6 +10,8 @@ import {
   Unlink,
   ChevronDown,
 } from "lucide-react";
+
+const TELEGRAM_BOT_USERNAME = "lukao_sn_bot";
 
 interface TelegramSyncCardProps {
   profileId?: string;
@@ -44,7 +46,7 @@ export function TelegramSyncCard({
     setManualInput(telegramChatId || "");
   }, [telegramChatId]);
 
-  const stopPolling = () => {
+  const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
@@ -55,55 +57,80 @@ export function TelegramSyncCard({
     }
     setIsPolling(false);
     setPollSecondsLeft(0);
-  };
+  }, []);
 
   useEffect(() => {
     return () => stopPolling();
-  }, []);
+  }, [stopPolling]);
 
-  const checkTelegramSync = async (silent = false): Promise<boolean> => {
-    if (!profileId) return false;
-    if (!silent) setCheckingOnce(true);
-    try {
-      const resp = await fetch(
-        `/api/telegram/sync-link?profileId=${encodeURIComponent(profileId)}`,
-        { cache: "no-store" }
-      );
-      const data = await resp.json().catch(() => ({}));
-      if (data?.linked && data?.telegramChatId) {
-        const nextId = String(data.telegramChatId);
-        setConnectedId(nextId);
-        setManualInput(nextId);
-        setShowManual(false);
-        stopPolling();
-        setStatusMsg("Compte Telegram synchronisé avec succès ✓");
-        setTimeout(() => setStatusMsg(null), 4000);
-        if (onSyncedChatId) onSyncedChatId(nextId);
-        return true;
-      }
-      if (!silent) {
-        setStatusMsg(
-          "Pas encore détecté : cliquez sur « Démarrer » dans @lukao_sn_bot puis réessayez."
+  const checkTelegramSync = useCallback(
+    async (silent = false): Promise<boolean> => {
+      if (!profileId) return false;
+      if (!silent) setCheckingOnce(true);
+      try {
+        const resp = await fetch(
+          `/api/telegram/sync-link?profileId=${encodeURIComponent(profileId)}`,
+          { cache: "no-store" }
         );
-        setTimeout(() => setStatusMsg(null), 4000);
+        const data = await resp.json().catch(() => ({}));
+        if (data?.linked && data?.telegramChatId) {
+          const nextId = String(data.telegramChatId);
+          setConnectedId(nextId);
+          setManualInput(nextId);
+          setShowManual(false);
+          stopPolling();
+          setStatusMsg("Compte Telegram connecté avec succès ✓");
+          setTimeout(() => setStatusMsg(null), 4000);
+          if (onSyncedChatId) onSyncedChatId(nextId);
+          return true;
+        }
+        if (!silent) {
+          setStatusMsg(
+            "Pas encore détecté : ouvrez @lukao_sn_bot, cliquez sur « Démarrer », puis revenez ici."
+          );
+          setTimeout(() => setStatusMsg(null), 4500);
+        }
+        return false;
+      } catch {
+        return false;
+      } finally {
+        if (!silent) setCheckingOnce(false);
       }
-      return false;
-    } catch {
-      return false;
-    } finally {
-      if (!silent) setCheckingOnce(false);
+    },
+    [profileId, onSyncedChatId, stopPolling]
+  );
+
+  // Vérification instantanée dès que l'utilisateur revient de l'app Telegram vers Lukao (mobile / PWA)
+  useEffect(() => {
+    if (!isPolling || !profileId) return;
+
+    const handleReturnToApp = () => {
+      if (document.visibilityState === "visible") {
+        void checkTelegramSync(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleReturnToApp);
+    window.addEventListener("focus", handleReturnToApp);
+    return () => {
+      document.removeEventListener("visibilitychange", handleReturnToApp);
+      window.removeEventListener("focus", handleReturnToApp);
+    };
+  }, [isPolling, profileId, checkTelegramSync]);
+
+  // Vérification silencieuse au montage si le profil vient d'être lié avant un rechargement mobile
+  useEffect(() => {
+    if (profileId && !telegramChatId) {
+      void checkTelegramSync(true);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId]);
 
-  const handleActivateOneClick = () => {
-    const deepLink = profileId
-      ? `https://t.me/lukao_sn_bot?start=${encodeURIComponent(profileId)}`
-      : "https://t.me/lukao_sn_bot";
+  const deepLink = profileId
+    ? `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${encodeURIComponent(profileId)}`
+    : `https://t.me/${TELEGRAM_BOT_USERNAME}`;
 
-    if (typeof window !== "undefined") {
-      window.open(deepLink, "_blank", "noopener,noreferrer");
-    }
-
+  const startPolling = () => {
     if (!profileId) return;
 
     stopPolling();
@@ -208,20 +235,22 @@ export function TelegramSyncCard({
           <div className="p-3 rounded-xl bg-[#F8F7F6] border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span className="text-[11px] text-nuit-400 block">
-                Compte lié via @lukao_sn_bot
+                Compte lié via @{TELEGRAM_BOT_USERNAME}
               </span>
               <span className="font-mono font-extrabold text-nuit">
                 ID : {connectedId}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleActivateOneClick}
+              <a
+                href={deepLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={startPolling}
                 className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#F4F1EE] border border-[#E5E7EB] text-nuit text-[11px] font-bold transition-colors"
               >
                 Changer de compte
-              </button>
+              </a>
               <button
                 type="button"
                 disabled={disconnecting}
@@ -235,17 +264,19 @@ export function TelegramSyncCard({
           </div>
         </div>
       ) : (
-        /* État NON CONNECTÉ : 1 clic vers @lukao_sn_bot + polling auto 3s */
+        /* État NON CONNECTÉ : Lien natif <a> vers https://t.me/lukao_sn_bot?start=PROFILE_ID (compatible mobile/PWA) */
         <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={handleActivateOneClick}
+          <a
+            href={deepLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={startPolling}
             className="w-full py-3 px-4 rounded-xl bg-menthe hover:bg-menthe-600 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
           >
             <Send className="w-4 h-4" />
             <span>Activer mes alertes Telegram</span>
             <ExternalLink className="w-3.5 h-3.5 opacity-85" />
-          </button>
+          </a>
 
           {isPolling && (
             <div className="p-3 rounded-xl bg-[#F4F1EE] border border-[#E6E1DB] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -292,7 +323,7 @@ export function TelegramSyncCard({
             className="mt-2.5 space-y-2.5"
           >
             <p className="text-[11px] text-nuit-500 leading-relaxed">
-              1. Ouvrez <strong>@lukao_sn_bot</strong> sur Telegram et cliquez sur{" "}
+              1. Ouvrez <strong>@{TELEGRAM_BOT_USERNAME}</strong> sur Telegram et cliquez sur{" "}
               <strong>Démarrer</strong>.<br />
               2. Récupérez votre ID sur <strong>@userinfobot</strong> et collez-le ici.
             </p>
