@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+type VendorOrderAlertStatus = "Confirmée" | "Livrée" | "Annulée";
+
 type TelegramEventPayload =
   | {
       type: "NEW_ORDER";
@@ -12,6 +14,18 @@ type TelegramEventPayload =
       zone: string;
       totalAmount: number;
       commissionTotal: number;
+    }
+  | {
+      type: "ORDER_STATUS_UPDATE";
+      orderId: string;
+      status: VendorOrderAlertStatus;
+      itemsSummary: string;
+      commissionTotal: number;
+      vendorId?: string;
+      vendorName: string;
+      vendorChatId?: string;
+      cancellationReason?: string;
+      pendingBalance?: number;
     }
   | {
       type: "PAYOUT_VALIDATED";
@@ -26,6 +40,9 @@ type TelegramEventPayload =
       type: "TEST";
       triggeredBy?: string;
     };
+
+// Garde-fou anti-doublon en mémoire (en complément de la table atomique public.telegram_order_alerts)
+const memorySentOrderAlerts = new Set<string>();
 
 function escapeHtml(text: string): string {
   return String(text || "")
@@ -163,7 +180,10 @@ async function fetchDynamicChatIdsFromSupabase(
   }
 }
 
-function buildMessage(payload: TelegramEventPayload): string | null {
+function buildMessage(
+  payload: TelegramEventPayload,
+  computedPendingBalance?: number
+): string | null {
   if (payload.type === "NEW_ORDER") {
     return [
       `🛒 <b>Nouvelle commande Lukao</b> — <code>${escapeHtml(payload.orderId)}</code>`,
@@ -176,6 +196,46 @@ function buildMessage(payload: TelegramEventPayload): string | null {
       `💰 <b>Total client :</b> ${escapeHtml(formatFCFA(payload.totalAmount))}`,
       `🎯 <b>Gain vendeur :</b> +${escapeHtml(formatFCFA(payload.commissionTotal))}`,
     ].join("\n");
+  }
+
+  if (payload.type === "ORDER_STATUS_UPDATE") {
+    const balance =
+      typeof computedPendingBalance === "number"
+        ? computedPendingBalance
+        : Number(payload.pendingBalance) || 0;
+
+    if (payload.status === "Confirmée") {
+      return [
+        `✅ <b>Commande confirmée</b> — <code>${escapeHtml(payload.orderId)}</code>`,
+        `📦 ${escapeHtml(payload.itemsSummary)}`,
+        `🎯 Commission : +${escapeHtml(formatFCFA(payload.commissionTotal))}`,
+        `💰 Solde en attente : <b>${escapeHtml(formatFCFA(balance))}</b>`,
+      ].join("\n");
+    }
+
+    if (payload.status === "Livrée") {
+      return [
+        `🎉 <b>Commande livrée !</b> — <code>${escapeHtml(payload.orderId)}</code>`,
+        `📦 ${escapeHtml(payload.itemsSummary)}`,
+        `💵 Commission créditée : <b>+${escapeHtml(formatFCFA(payload.commissionTotal))}</b>`,
+        `💰 Nouveau solde en attente : <b>${escapeHtml(formatFCFA(balance))}</b>`,
+      ].join("\n");
+    }
+
+    if (payload.status === "Annulée") {
+      const reason = payload.cancellationReason?.trim();
+      const lines = [
+        `❌ <b>Commande annulée</b> — <code>${escapeHtml(payload.orderId)}</code>`,
+        `📦 ${escapeHtml(payload.itemsSummary)}`,
+      ];
+      if (reason) {
+        lines.push(`📝 Motif : ${escapeHtml(reason)}`);
+      }
+      lines.push(`💰 Solde en attente : <b>${escapeHtml(formatFCFA(balance))}</b>`);
+      return lines.join("\n");
+    }
+
+    return null;
   }
 
   if (payload.type === "PAYOUT_VALIDATED") {
@@ -207,6 +267,215 @@ function buildMessage(payload: TelegramEventPayload): string | null {
   return null;
 }
 
+async function resolveVendorContextForOrderStatus(payload: {
+  orderId: string;
+  status: VendorOrderAlertStatus;
+  commissionTotal: number;
+  vendorId?: string;
+  vendorName: string;
+  vendorChatId?: string;
+  pendingBalance?: number;
+}): Promise<{
+  chatIds: string[];
+  pendingBalance: number;
+  resolvedVendorId?: string;
+}> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const chatSet = new Set<string>();
+  if (payload.vendorChatId?.trim()) {
+    chatSet.add(payload.vendorChatId.trim());
+  }
+
+  let resolvedVendorId = payload.vendorId?.trim() || undefined;
+  let resolvedVendorName = payload.vendorName?.trim() || "";
+  let pendingBalance =
+    typeof payload.pendingBalance === "number" ? payload.pendingBalance : 0;
+
+  if (supabaseUrl && serviceRoleKey) {
+    try {
+      const admin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      // 1. Résoudre vendor_id / vendor_name depuis la commande si manquant (ex. action Livreur)
+      if (!resolvedVendorId || !resolvedVendorName) {
+        const { data: orderRow } = await admin
+          .from("orders")
+          .select("vendor_id, vendor_name")
+          .eq("id", payload.orderId)
+          .maybeSingle();
+        if (orderRow?.vendor_id && !resolvedVendorId) {
+          resolvedVendorId = String(orderRow.vendor_id).trim();
+        }
+        if (orderRow?.vendor_name && !resolvedVendorName) {
+          resolvedVendorName = String(orderRow.vendor_name).trim();
+        }
+      }
+
+      // 2. Récupérer le telegram_chat_id du vendeur
+      if (resolvedVendorId) {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("telegram_chat_id")
+          .eq("id", resolvedVendorId)
+          .maybeSingle();
+        if (prof?.telegram_chat_id) {
+          chatSet.add(String(prof.telegram_chat_id).trim());
+        }
+      }
+      if (chatSet.size === 0 && resolvedVendorName) {
+        const { data: profs } = await admin
+          .from("profiles")
+          .select("id, telegram_chat_id")
+          .ilike("name", resolvedVendorName)
+          .not("telegram_chat_id", "is", null)
+          .limit(2);
+        for (const p of profs || []) {
+          if (p.telegram_chat_id) chatSet.add(String(p.telegram_chat_id).trim());
+          if (!resolvedVendorId && p.id) resolvedVendorId = String(p.id).trim();
+        }
+      }
+
+      // 3. Calculer le solde en attente exact (livrées / cash encaissé non encore versées + primes parrainage)
+      if (resolvedVendorId || resolvedVendorName) {
+        const ordersQuery = admin
+          .from("orders")
+          .select(
+            "id, commission_total, delivery_status, cash_collected_by_lukao, vendor_paid, is_archived"
+          )
+          .eq("vendor_paid", false);
+
+        const { data: vendorOrders } = resolvedVendorId
+          ? await ordersQuery.eq("vendor_id", resolvedVendorId)
+          : await ordersQuery.ilike("vendor_name", resolvedVendorName);
+
+        let ordersPayable = 0;
+        let sawTargetOrder = false;
+
+        for (const row of vendorOrders || []) {
+          if (row.is_archived) continue;
+          const isTarget = row.id === payload.orderId;
+          if (isTarget) sawTargetOrder = true;
+
+          // Pour la commande qui vient de transiter, utiliser le nouveau statut (évite toute course avec l'UPDATE client)
+          const effectiveStatus = isTarget
+            ? payload.status
+            : String(row.delivery_status || "");
+          const isDeliveredOrCollected =
+            effectiveStatus === "Livrée" ||
+            effectiveStatus === "Livré" ||
+            (!isTarget && Boolean(row.cash_collected_by_lukao));
+
+          if (isDeliveredOrCollected) {
+            ordersPayable += Number(row.commission_total) || 0;
+          }
+        }
+
+        if (!sawTargetOrder && payload.status === "Livrée") {
+          ordersPayable += Number(payload.commissionTotal) || 0;
+        }
+
+        let unpaidBonuses = 0;
+        if (resolvedVendorId) {
+          const { data: bonusRows } = await admin
+            .from("referral_bonuses")
+            .select("amount")
+            .eq("referrer_id", resolvedVendorId)
+            .eq("status", "a_payer");
+          for (const b of bonusRows || []) {
+            unpaidBonuses += Number(b.amount) || 0;
+          }
+        }
+
+        pendingBalance = ordersPayable + unpaidBonuses;
+      }
+    } catch (err) {
+      console.warn("[Lukao Telegram] Calcul contexte statut vendeur ignoré:", err);
+    }
+  }
+
+  if (chatSet.size === 0) {
+    const fallbackIds = await fetchDynamicChatIdsFromSupabase({
+      mode: "VENDOR_BY_NAME_OR_ID",
+      vendorId: resolvedVendorId,
+      vendorName: resolvedVendorName,
+    });
+    fallbackIds.forEach((id) => chatSet.add(id));
+  }
+
+  return {
+    chatIds: Array.from(chatSet),
+    pendingBalance,
+    resolvedVendorId,
+  };
+}
+
+async function claimOrderStatusDedup(
+  orderId: string,
+  status: VendorOrderAlertStatus
+): Promise<{ claimed: boolean; usedDb: boolean }> {
+  const key = `${orderId}::${status}`;
+  if (memorySentOrderAlerts.has(key)) {
+    return { claimed: false, usedDb: false };
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (supabaseUrl && serviceRoleKey) {
+    try {
+      const admin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error } = await admin.from("telegram_order_alerts").insert({
+        order_id: orderId,
+        status_key: status,
+      });
+      if (error) {
+        if (error.code === "23505") {
+          memorySentOrderAlerts.add(key);
+          return { claimed: false, usedDb: true };
+        }
+        console.warn("[Lukao Telegram] Erreur dedup DB (repli mémoire):", error.message);
+      } else {
+        memorySentOrderAlerts.add(key);
+        return { claimed: true, usedDb: true };
+      }
+    } catch (err) {
+      console.warn("[Lukao Telegram] Exception dedup DB (repli mémoire):", err);
+    }
+  }
+
+  memorySentOrderAlerts.add(key);
+  return { claimed: true, usedDb: false };
+}
+
+async function releaseOrderStatusDedup(
+  orderId: string,
+  status: VendorOrderAlertStatus,
+  usedDb: boolean
+): Promise<void> {
+  const key = `${orderId}::${status}`;
+  memorySentOrderAlerts.delete(key);
+  if (!usedDb) return;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    await admin
+      .from("telegram_order_alerts")
+      .delete()
+      .eq("order_id", orderId)
+      .eq("status_key", status);
+  } catch {
+    // silencieux
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -228,16 +497,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const text = buildMessage(payload);
-    if (!text) {
-      return NextResponse.json(
-        { ok: false, error: "Type d'événement Telegram non reconnu." },
-        { status: 400 }
-      );
-    }
-
     // Routage intelligent des destinataires (toujours dédupliqués)
     const targetIds = new Set<string>();
+    let computedPendingBalance: number | undefined;
+    let dedupClaim: { orderId: string; status: VendorOrderAlertStatus; usedDb: boolean } | null =
+      null;
 
     if (payload.type === "TEST") {
       adminChatIds.forEach((id) => targetIds.add(id));
@@ -247,6 +511,47 @@ export async function POST(request: Request) {
         mode: "ACTIVE_DRIVERS",
       });
       driverChatIds.forEach((id) => targetIds.add(id));
+    } else if (payload.type === "ORDER_STATUS_UPDATE") {
+      const ctx = await resolveVendorContextForOrderStatus(payload);
+      computedPendingBalance = ctx.pendingBalance;
+      ctx.chatIds.forEach((id) => targetIds.add(id));
+
+      if (targetIds.size === 0) {
+        console.log(
+          `[Telegram Statut] orderId=${payload.orderId} status=${payload.status} vendor="${payload.vendorName}" chatId=NONE status=SKIPPED_NOT_LINKED`
+        );
+        return NextResponse.json(
+          {
+            ok: false,
+            skipped: true,
+            vendorNotLinked: true,
+            reason: `Le vendeur ${payload.vendorName} n'a pas encore lié son compte Telegram.`,
+          },
+          { status: 200 }
+        );
+      }
+
+      // Anti-doublon atomique par (orderId, status) quel que soit l'acteur
+      const claim = await claimOrderStatusDedup(payload.orderId, payload.status);
+      if (!claim.claimed) {
+        console.log(
+          `[Telegram Statut] orderId=${payload.orderId} status=${payload.status} status=SKIPPED_DUPLICATE`
+        );
+        return NextResponse.json(
+          {
+            ok: true,
+            skipped: true,
+            duplicate: true,
+            reason: "Alerte déjà envoyée pour cette transition de statut.",
+          },
+          { status: 200 }
+        );
+      }
+      dedupClaim = {
+        orderId: payload.orderId,
+        status: payload.status,
+        usedDb: claim.usedDb,
+      };
     } else if (payload.type === "PAYOUT_VALIDATED") {
       // STRICT : envoyer UNIQUEMENT au telegram_chat_id du vendeur concerné (aucun fallback vers l'Admin)
       if (payload.vendorChatId?.trim()) {
@@ -273,6 +578,21 @@ export async function POST(request: Request) {
           { status: 200 }
         );
       }
+    }
+
+    const text = buildMessage(payload, computedPendingBalance);
+    if (!text) {
+      if (dedupClaim) {
+        await releaseOrderStatusDedup(
+          dedupClaim.orderId,
+          dedupClaim.status,
+          dedupClaim.usedDb
+        );
+      }
+      return NextResponse.json(
+        { ok: false, error: "Type d'événement Telegram non reconnu." },
+        { status: 400 }
+      );
     }
 
     const recipients = Array.from(targetIds);
@@ -322,6 +642,20 @@ export async function POST(request: Request) {
 
     const sentCount = results.filter((r) => r.ok).length;
     const firstError = results.find((r) => !r.ok)?.error;
+
+    if (dedupClaim && sentCount === 0) {
+      await releaseOrderStatusDedup(
+        dedupClaim.orderId,
+        dedupClaim.status,
+        dedupClaim.usedDb
+      );
+    }
+
+    if (payload.type === "ORDER_STATUS_UPDATE") {
+      console.log(
+        `[Telegram Statut] orderId=${payload.orderId} status=${payload.status} vendor="${payload.vendorName}" chatId=${recipients.join(",")} result=${sentCount > 0 ? "SENT" : `FAILED(${firstError || "unknown"})`}`
+      );
+    }
 
     if (payload.type === "PAYOUT_VALIDATED") {
       console.log(

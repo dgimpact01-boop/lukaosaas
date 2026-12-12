@@ -47,6 +47,35 @@ export function notifyTelegramNewOrder(order: Order): void {
 }
 
 /**
+ * Alerte vendeur courte lors d'une transition de statut (Confirmée, Livrée, Annulée).
+ * Anti-doublon garanti côté serveur par (orderId, status).
+ */
+export function notifyTelegramOrderStatusUpdate(params: {
+  orderId: string;
+  status: "Confirmée" | "Livrée" | "Annulée";
+  itemsSummary: string;
+  commissionTotal: number;
+  vendorId?: string;
+  vendorName: string;
+  vendorChatId?: string;
+  cancellationReason?: string;
+  pendingBalance?: number;
+}): void {
+  void postTelegramNotification({
+    type: "ORDER_STATUS_UPDATE",
+    orderId: params.orderId,
+    status: params.status,
+    itemsSummary: params.itemsSummary,
+    commissionTotal: params.commissionTotal,
+    vendorId: params.vendorId,
+    vendorName: params.vendorName,
+    vendorChatId: params.vendorChatId,
+    cancellationReason: params.cancellationReason,
+    pendingBalance: params.pendingBalance,
+  });
+}
+
+/**
  * Alerte envoyée UNIQUEMENT lorsqu'un versement vendeur est validé / marqué comme versé.
  */
 export async function notifyTelegramPayoutValidated(params: {

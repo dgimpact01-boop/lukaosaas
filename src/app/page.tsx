@@ -36,7 +36,10 @@ import {
   sendOrderEmailNotification,
   sendAccountApprovedEmail,
 } from "@/lib/notifications/emailService";
-import { notifyTelegramNewOrder } from "@/lib/notifications/telegramService";
+import {
+  notifyTelegramNewOrder,
+  notifyTelegramOrderStatusUpdate,
+} from "@/lib/notifications/telegramService";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   DEFAULT_ADMIN_PERMISSIONS,
@@ -759,6 +762,52 @@ export default function DashboardPage() {
           "ORDER_STATUS_UPDATED",
           accessToken
         );
+      }
+
+      // Alerte Telegram courte au vendeur sur transition Confirmée / Livrée / Annulée (anti-doublon client + serveur)
+      const normalizeAlertStatus = (
+        st?: string
+      ): "Confirmée" | "Livrée" | "Annulée" | null => {
+        if (st === "Confirmée") return "Confirmée";
+        if (st === "Livrée" || st === "Livré") return "Livrée";
+        if (st === "Annulée" || st === "Annulé") return "Annulée";
+        return null;
+      };
+
+      const nextAlertStatus = normalizeAlertStatus(patch.deliveryStatus);
+      const prevAlertStatus = normalizeAlertStatus(existing?.deliveryStatus);
+
+      if (nextAlertStatus && prevAlertStatus !== nextAlertStatus) {
+        const vendorKey = (updatedOrder.vendorName || "").trim().toLowerCase();
+        const vendorProfile = team.find(
+          (m) => m.name.trim().toLowerCase() === vendorKey
+        );
+        const fallbackPendingBalance = orders
+          .map((o) => (o.id === orderId ? updatedOrder : o))
+          .filter(
+            (o) =>
+              (o.vendorName || "").trim().toLowerCase() === vendorKey &&
+              (o.deliveryStatus === "Livrée" ||
+                o.deliveryStatus === "Livré" ||
+                o.cashCollectedByLukao) &&
+              !o.vendorPaid
+          )
+          .reduce((sum, o) => sum + (Number(o.commissionTotal) || 0), 0);
+
+        notifyTelegramOrderStatusUpdate({
+          orderId: updatedOrder.id,
+          status: nextAlertStatus,
+          itemsSummary: updatedOrder.itemsSummary,
+          commissionTotal: updatedOrder.commissionTotal,
+          vendorId: vendorProfile?.id,
+          vendorName: updatedOrder.vendorName || "Vendeur",
+          vendorChatId: vendorProfile?.telegramChatId,
+          cancellationReason:
+            nextAlertStatus === "Annulée"
+              ? patch.cancellationReason || updatedOrder.cancellationReason
+              : undefined,
+          pendingBalance: fallbackPendingBalance,
+        });
       }
     }
   };

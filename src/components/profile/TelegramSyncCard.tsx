@@ -234,12 +234,12 @@ export function TelegramSyncCard({
   const title =
     role === "livreur"
       ? "Alertes Telegram (nouvelles commandes)"
-      : "Alertes Telegram (versements)";
+      : "Alertes Telegram";
 
   const subtitle =
     role === "livreur"
       ? "Recevez instantanément sur Telegram chaque nouvelle commande à livrer."
-      : "Recevez instantanément sur Telegram la confirmation de chaque versement validé.";
+      : "Recevez en direct le suivi de vos commandes (confirmée, livrée, annulée) et vos versements.";
 
   return (
     <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E7EB] shadow-2xs space-y-3.5">
