@@ -602,27 +602,33 @@ export function MarketingKitModal({
       {/* ======================================================= */}
       {lightboxIndex !== null && (
         <div
-          className="fixed inset-0 z-[60] bg-nuit/95 backdrop-blur-md flex flex-col justify-between p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[60] bg-nuit/95 backdrop-blur-md flex flex-col justify-between px-4 animate-in fade-in duration-150"
+          style={{
+            paddingTop: "calc(env(safe-area-inset-top, 0px) + 24px)",
+            paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
+          }}
           onClick={() => setLightboxIndex(null)}
         >
           <div
-            className="flex items-center justify-between text-white max-w-3xl w-full mx-auto"
+            className="flex items-start justify-between gap-3 text-white max-w-3xl w-full mx-auto pt-1"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <span className="text-[11px] font-bold text-menthe uppercase tracking-wider block">
+            <div className="min-w-0 flex-1 pr-1">
+              <span className="text-xs font-extrabold text-menthe uppercase tracking-wider leading-tight block mb-1">
                 Photo HD {lightboxIndex + 1} / 3
               </span>
-              <span className="text-sm font-extrabold">{product.name}</span>
+              <span className="text-sm sm:text-base font-extrabold text-white leading-snug block line-clamp-2 break-words">
+                {product.name}
+              </span>
             </div>
 
             <button
               type="button"
               onClick={() => setLightboxIndex(null)}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+              className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0 transition-colors active:scale-95"
               aria-label="Fermer la visionneuse"
             >
-              <X className="w-5 h-5" />
+              <X className="w-6 h-6 stroke-[2.5]" />
             </button>
           </div>
 

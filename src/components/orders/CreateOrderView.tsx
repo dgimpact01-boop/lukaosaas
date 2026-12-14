@@ -652,18 +652,11 @@ export function CreateOrderView({
           </span>
         </div>
 
-        {/* Encadré gain net estimé en Vert menthe (#E53935) */}
+        {/* Encadré gain net estimé */}
         <div className="mt-2 p-4 rounded-xl bg-menthe/15 border border-menthe/35 flex items-center justify-between gap-3">
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-menthe block">
-              VOTRE GAIN NET ESTIMÉ
-            </span>
-            <span className="text-xs text-white/80 block mt-0.5">
-              {safeUnitPrice > recommendedPrice
-                ? `Commission + surplus (${formatFCFA(unitGain)}/u)`
-                : `Commission standard (${formatFCFA(unitGain)}/u)`}
-            </span>
-          </div>
+          <span className="text-xs font-extrabold uppercase tracking-wider text-menthe">
+            VOTRE GAIN NET ESTIMÉ
+          </span>
 
           <div className="text-right shrink-0">
             <span className="text-xl sm:text-2xl font-extrabold font-display text-menthe block leading-none">
