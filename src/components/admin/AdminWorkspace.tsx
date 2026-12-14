@@ -41,8 +41,16 @@ import {
   ChevronDown,
   ChevronRight,
   Send,
+  ArrowUpDown,
 } from "lucide-react";
-import { AdminPermissions, Order, Product, TeamMember, UserRole } from "@/types";
+import {
+  AdminPermissions,
+  CatalogSortMode,
+  Order,
+  Product,
+  TeamMember,
+  UserRole,
+} from "@/types";
 import { AdminBottomNav, AdminTab } from "./AdminBottomNav";
 import { TopSellersCard } from "./TopSellersCard";
 import { PeriodAnalyticsCard } from "@/components/dashboard/PeriodAnalyticsCard";
@@ -80,6 +88,10 @@ interface AdminWorkspaceProps {
   onUpdateProduct: (productId: string, patch: Partial<Product>) => void;
   onAddProduct: (product: Product) => void;
   onDeleteProduct?: (productId: string) => void;
+  catalogSortMode?: CatalogSortMode;
+  onChangeCatalogSortMode?: (mode: CatalogSortMode) => void;
+  onOpenMarketingKit?: (product: Product) => void;
+  onOrderProduct?: (product: Product) => void;
   onRoleChange: (role: UserRole) => void;
   isSuperAdmin: boolean;
   currentUserId?: string;
@@ -216,6 +228,10 @@ export function AdminWorkspace({
   onUpdateProduct,
   onAddProduct,
   onDeleteProduct,
+  catalogSortMode = "alpha",
+  onChangeCatalogSortMode,
+  onOpenMarketingKit,
+  onOrderProduct,
   onRoleChange,
   isSuperAdmin,
   currentUserId,
@@ -238,6 +254,19 @@ export function AdminWorkspace({
 
   const [filterStatus, setFilterStatus] = useState<string>("Toutes");
   const [searchQuery, setSearchQuery] = useState("");
+  const [adminDetailProdId, setAdminDetailProdId] = useState<string | null>(null);
+  const adminDetailProd = adminDetailProdId
+    ? products.find((p) => p.id === adminDetailProdId) ?? null
+    : null;
+
+  useEffect(() => {
+    if (!adminDetailProdId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAdminDetailProdId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adminDetailProdId]);
 
   // Ajout membre Équipe + panneau repliable de recherche & filtres rapides
   const [showAddMember, setShowAddMember] = useState(false);
@@ -1472,6 +1501,40 @@ export function AdminWorkspace({
             </button>
           </div>
 
+          {/* Sélecteur de tri global du catalogue (Vendeur, Admin, Super-Admin) */}
+          {onChangeCatalogSortMode && (
+            <div className="bg-white rounded-2xl p-3 border border-[#E5E7EB] shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-nuit">
+                <ArrowUpDown className="w-4 h-4 text-menthe-700 shrink-0" />
+                <span>Ordre d&apos;affichage du catalogue :</span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onChangeCatalogSortMode("alpha")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+                    catalogSortMode === "alpha"
+                      ? "bg-nuit text-white shadow-2xs"
+                      : "bg-[#F5F6F8] text-nuit-500 hover:text-nuit border border-[#E5E7EB]"
+                  }`}
+                >
+                  Alphabétique (A → Z)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCatalogSortMode("best_sellers")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+                    catalogSortMode === "best_sellers"
+                      ? "bg-menthe text-white shadow-2xs"
+                      : "bg-[#F5F6F8] text-nuit-500 hover:text-nuit border border-[#E5E7EB]"
+                  }`}
+                >
+                  Produits les plus vendus
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Formulaire d'ajout produit */}
           {showAddProduct && (
             <form
@@ -1782,10 +1845,91 @@ export function AdminWorkspace({
             </form>
           )}
 
-          {/* Liste des produits */}
-          <div className="space-y-3 min-w-0 max-w-full">
+          {/* Liste compacte des produits (clic -> fiche complète) */}
+          <div className="space-y-2.5 min-w-0 max-w-full">
             {products.map((prod) => {
               const isEditing = editingProdId === prod.id;
+              const isOutOfStock = prod.status === "rupture" || prod.stockCount <= 0;
+              const profileSrc =
+                prod.profilePhoto ||
+                prod.photos?.[0] ||
+                prod.photos?.[1] ||
+                prod.photos?.[2];
+
+              if (!isEditing) {
+                return (
+                  <div
+                    key={prod.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setAdminDetailProdId(prod.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setAdminDetailProdId(prod.id);
+                      }
+                    }}
+                    className="bg-white rounded-2xl p-3 sm:p-3.5 border border-[#E5E7EB] shadow-2xs hover:border-menthe/70 hover:shadow-xs transition-all cursor-pointer flex items-center gap-3 min-w-0 max-w-full"
+                  >
+                    {profileSrc ? (
+                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={profileSrc}
+                          alt={prod.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-[#E5E7EB] bg-[#F5F6F8] text-nuit-400 flex items-center justify-center shrink-0">
+                        <ImageIcon className="w-6 h-6 text-menthe-700" />
+                      </div>
+                    )}
+
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-sm font-extrabold text-nuit leading-snug line-clamp-2 break-words">
+                          {prod.name}
+                        </h3>
+                        {prod.isActive === false && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F1F5F9] text-nuit-500 border border-[#CBD5E1] shrink-0">
+                            Masqué
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+                        <span className="font-extrabold text-menthe-700 font-display whitespace-nowrap">
+                          Gain : +{formatFCFA(prod.proGain ?? prod.commission)}
+                        </span>
+                        <span className="text-nuit-500 font-semibold whitespace-nowrap">
+                          Conseillé : {formatFCFA(prod.recommendedPrice)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {isOutOfStock ? (
+                        <span className="inline-flex items-center px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-[#F1F5F9] text-nuit-400 border border-[#E5E7EB]">
+                          Rupture
+                        </span>
+                      ) : onOrderProduct ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOrderProduct(prod);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-extrabold bg-menthe hover:bg-menthe-600 text-white shadow-2xs transition-all active:scale-95 whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>Commander</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={prod.id}
@@ -1793,28 +1937,20 @@ export function AdminWorkspace({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      {/* Un seul cadre photo de profil produit (Photo HD 1 en priorité, sinon aléatoire parmi 2/3) */}
-                      {(() => {
-                        const profileSrc =
-                          prod.profilePhoto ||
-                          prod.photos?.[0] ||
-                          prod.photos?.[1] ||
-                          prod.photos?.[2];
-                        return profileSrc ? (
-                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8]">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={profileSrc}
-                              alt={prod.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                        ) : (
-                          <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] text-nuit-400 flex items-center justify-center shrink-0">
-                            <ImageIcon className="w-6 h-6 text-menthe-700" />
-                          </div>
-                        );
-                      })()}
+                      {profileSrc ? (
+                        <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={profileSrc}
+                            alt={prod.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-14 h-14 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] text-nuit-400 flex items-center justify-center shrink-0">
+                          <ImageIcon className="w-6 h-6 text-menthe-700" />
+                        </div>
+                      )}
 
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase text-nuit-400">
@@ -2279,6 +2415,328 @@ export function AdminWorkspace({
               );
             })}
           </div>
+
+          {/* Fiche produit complète au clic (Admin / Super-Admin) */}
+          {adminDetailProd && (() => {
+            const isOutOfStock =
+              adminDetailProd.status === "rupture" || adminDetailProd.stockCount <= 0;
+            const profileSrc =
+              adminDetailProd.profilePhoto ||
+              adminDetailProd.photos?.[0] ||
+              adminDetailProd.photos?.[1] ||
+              adminDetailProd.photos?.[2];
+
+            return (
+              <div
+                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-nuit/75 backdrop-blur-sm animate-in fade-in duration-150"
+                onClick={() => setAdminDetailProdId(null)}
+              >
+                <div
+                  className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E5E7EB] overflow-hidden flex flex-col max-h-[90vh] animate-in slide-in-from-bottom duration-200"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="p-4 sm:p-5 pb-3 bg-white flex items-start justify-between gap-3 border-b border-[#F1F5F9]">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-nuit-500 bg-[#F5F6F8] px-2 py-0.5 rounded border border-[#E5E7EB]">
+                          {adminDetailProd.category}
+                        </span>
+                        {adminDetailProd.isActive === false && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F1F5F9] text-nuit-500 border border-[#CBD5E1]">
+                            Masqué
+                          </span>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            adminDetailProd.stockCount > 0
+                              ? "bg-menthe-50 text-menthe-700 border border-menthe/30"
+                              : "bg-red-50 text-red-600 border border-red-200"
+                          }`}
+                        >
+                          {adminDetailProd.stockCount > 0
+                            ? `Stock : ${adminDetailProd.stockCount}`
+                            : "Rupture"}
+                        </span>
+                      </div>
+                      <h3 className="text-base sm:text-lg font-extrabold font-display text-nuit leading-snug break-words">
+                        {adminDetailProd.name}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setAdminDetailProdId(null)}
+                      className="w-9 h-9 rounded-full bg-[#F5F6F8] hover:bg-[#E5E7EB] text-nuit flex items-center justify-center shrink-0 transition-colors"
+                      aria-label="Fermer la fiche produit"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="p-4 sm:p-5 space-y-4 overflow-y-auto text-xs text-nuit">
+                    <div className="flex items-start gap-3.5">
+                      {profileSrc ? (
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border border-[#E5E7EB] overflow-hidden shrink-0 bg-[#F5F6F8]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={profileSrc}
+                            alt={adminDetailProd.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] flex items-center justify-center shrink-0">
+                          <ImageIcon className="w-7 h-7 text-menthe-700" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[11px] font-bold text-nuit-400 uppercase tracking-wider block mb-1">
+                          Description
+                        </span>
+                        <p className="text-xs sm:text-sm text-nuit-600 leading-relaxed whitespace-pre-line">
+                          {adminDetailProd.description || "Aucune description renseignée."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#F5F6F8] rounded-xl p-3 border border-[#F1F5F9] grid grid-cols-3 gap-2 text-center">
+                      <div>
+                        <span className="text-[10px] text-nuit-400 block">
+                          Prix conseillé
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-nuit font-display">
+                          {formatFCFA(adminDetailProd.recommendedPrice)}
+                        </span>
+                      </div>
+                      <div className="border-x border-[#E2E8F0]">
+                        <span className="text-[10px] text-nuit-400 block">
+                          Gain Pro / Simple
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-menthe-700 font-display block">
+                          +{formatFCFA(adminDetailProd.proGain ?? adminDetailProd.commission)}
+                        </span>
+                        <span className="text-[10px] text-nuit-500 font-semibold block">
+                          Simple : +
+                          {formatFCFA(
+                            adminDetailProd.simpleGain ??
+                              Math.max(500, adminDetailProd.commission - 1000)
+                          )}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-nuit-400 block">
+                          Prix plancher
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-nuit font-display">
+                          {formatFCFA(adminDetailProd.floorPrice)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap text-[10px] font-semibold text-nuit-500">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F5F6F8] border border-[#E5E7EB]">
+                        <ImageIcon className="w-3 h-3 text-menthe-700" />
+                        {adminDetailProd.photos?.filter(Boolean).length ||
+                          adminDetailProd.photosCount ||
+                          3}{" "}
+                        Photos HD
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F5F6F8] border border-[#E5E7EB]">
+                        <Film className="w-3 h-3 text-nuit" />
+                        {adminDetailProd.videoUrl
+                          ? adminDetailProd.videoDuration
+                            ? `Vidéo (${adminDetailProd.videoDuration})`
+                            : "Vidéo produit"
+                          : "Vidéo (max 2 min)"}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-menthe-50 text-menthe-700 border border-menthe/30">
+                        Texte WhatsApp prêt ✓
+                      </span>
+                    </div>
+
+                    {/* Contrôle stock & actions Admin */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#F1F5F9]">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => adjustStock(adminDetailProd, -1)}
+                          className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] hover:bg-white text-nuit flex items-center justify-center"
+                          aria-label="Diminuer le stock"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-xs font-extrabold text-nuit min-w-[64px] text-center">
+                          {adminDetailProd.stockCount} en stock
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => adjustStock(adminDetailProd, 1)}
+                          className="w-8 h-8 rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] hover:bg-white text-nuit flex items-center justify-center"
+                          aria-label="Augmenter le stock"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdminDetailProdId(null);
+                            startEditProduct(adminDetailProd);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F5F6F8] text-xs font-bold text-nuit"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Modifier</span>
+                        </button>
+
+                        {adminDetailProd.isActive === false ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateProduct(adminDetailProd.id, { isActive: true })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-menthe-50 border border-menthe/40 text-xs font-bold text-menthe-700 hover:bg-menthe/20"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Réactiver</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteProdId(null);
+                              setConfirmHideProdId(
+                                confirmHideProdId === adminDetailProd.id
+                                  ? null
+                                  : adminDetailProd.id
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-menthe/30 bg-white hover:bg-menthe-50 text-xs font-bold text-menthe-700"
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Masquer</span>
+                          </button>
+                        )}
+
+                        {onDeleteProduct && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmHideProdId(null);
+                              setConfirmDeleteProdId(
+                                confirmDeleteProdId === adminDetailProd.id
+                                  ? null
+                                  : adminDetailProd.id
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-xs font-bold text-red-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Supprimer</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {confirmDeleteProdId === adminDetailProd.id && onDeleteProduct && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <span className="text-red-800 font-semibold">
+                          Supprimer définitivement « {adminDetailProd.name} » du catalogue ?
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteProdId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProduct(adminDetailProd.id);
+                              setConfirmDeleteProdId(null);
+                              setAdminDetailProdId(null);
+                            }}
+                            className="px-3 py-1 rounded-lg bg-red-600 text-white font-extrabold"
+                          >
+                            Supprimer
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {confirmHideProdId === adminDetailProd.id && (
+                      <div className="p-3 rounded-xl bg-red-50/70 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <span className="text-red-800 font-semibold">
+                          Désactiver et masquer ce produit du catalogue vendeur ?
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmHideProdId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-nuit font-bold"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateProduct(adminDetailProd.id, { isActive: false });
+                              setConfirmHideProdId(null);
+                            }}
+                            className="px-3 py-1 rounded-lg bg-red-600 text-white font-extrabold"
+                          >
+                            Confirmer
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Boutons Médias Marketing + Commander en pied de modale */}
+                  <div className="p-4 sm:p-5 pt-3 bg-white border-t border-[#F1F5F9] grid grid-cols-2 gap-2.5">
+                    {onOpenMarketingKit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminDetailProdId(null);
+                          onOpenMarketingKit(adminDetailProd);
+                        }}
+                        className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs font-bold bg-white hover:bg-[#F5F6F8] text-nuit border border-[#E5E7EB] shadow-2xs transition-all active:scale-95"
+                      >
+                        <ImageIcon className="w-4 h-4 text-nuit-500" />
+                        <span>Médias Marketing</span>
+                      </button>
+                    )}
+                    {isOutOfStock ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="py-3 px-3 rounded-xl text-xs font-semibold bg-[#F1F5F9] text-nuit-400 cursor-not-allowed text-center"
+                      >
+                        Indisponible
+                      </button>
+                    ) : onOrderProduct ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminDetailProdId(null);
+                          onOrderProduct(adminDetailProd);
+                        }}
+                        className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs font-extrabold bg-menthe hover:bg-menthe-600 text-white shadow-2xs transition-all active:scale-95"
+                      >
+                        <Plus className="w-4 h-4 stroke-[3]" />
+                        <span>+ Commander</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

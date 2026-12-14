@@ -1,5 +1,7 @@
 export type UserRole = "revendeur" | "livreur" | "admin_ops" | "admin";
 
+export type CatalogSortMode = "alpha" | "best_sellers";
+
 export interface AdminPermissions {
   manageOrders: boolean; // Avancer les statuts et annuler avec motif + note
   manageCatalog: boolean; // Produits et médias marketing

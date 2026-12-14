@@ -22,6 +22,7 @@ import { UpgradeToProModal } from "@/components/vendor/UpgradeToProModal";
 import {
   AdminPermissions,
   AppNotification,
+  CatalogSortMode,
   Order,
   Product,
   ReferralBonus,
@@ -30,6 +31,7 @@ import {
   UserRole,
 } from "@/types";
 import { PeriodSelection, filterOrdersByPeriod } from "@/lib/format/period";
+import { sortCatalogProducts } from "@/lib/catalogue/sort";
 import { formatFCFA } from "@/lib/format/money";
 import {
   playNotificationPing,
@@ -51,6 +53,7 @@ import {
   deleteProductInSupabase,
   deleteTeamMemberInSupabase,
   fetchAllWorkspaceData,
+  fetchCatalogSortMode,
   fetchCurrentUserProfile,
   fetchReferralSummary,
   fetchUrgentPayoutRequests,
@@ -69,6 +72,7 @@ import {
   updateOrderInSupabase,
   updateProductInSupabase,
   updateTeamMemberInSupabase,
+  updateCatalogSortMode,
 } from "@/lib/supabase/data";
 
 export default function DashboardPage() {
@@ -93,6 +97,7 @@ export default function DashboardPage() {
   // État synchronisé en temps réel avec Supabase (PostgreSQL + Realtime)
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [catalogSortMode, setCatalogSortMode] = useState<CatalogSortMode>("alpha");
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [urgentRequests, setUrgentRequests] = useState<UrgentPayoutRequest[]>([]);
@@ -142,10 +147,11 @@ export default function DashboardPage() {
         supabase.realtime.setAuth(session.access_token);
       }
 
-      const [workspace, urgentList, refSummary] = await Promise.all([
+      const [workspace, urgentList, refSummary, sortMode] = await Promise.all([
         fetchAllWorkspaceData(),
         fetchUrgentPayoutRequests(),
         fetchReferralSummary(profile.id),
+        fetchCatalogSortMode(),
       ]);
       setOrders(workspace.orders);
       setProducts(workspace.products);
@@ -155,6 +161,7 @@ export default function DashboardPage() {
       setReferralsCount(refSummary.referralsCount);
       setProReferralsCount(refSummary.proReferralsCount);
       setReferralBonuses(refSummary.bonuses);
+      setCatalogSortMode(sortMode);
       setSelectedOrder((curr) =>
         curr ? workspace.orders.find((o) => o.id === curr.id) ?? null : null
       );
@@ -215,10 +222,11 @@ export default function DashboardPage() {
         setActiveRole(mapRoleToUserRole(profile.role));
         if (profile.status === "actif") {
           setDataLoading(true);
-          const [workspace, urgentList, refSummary] = await Promise.all([
+          const [workspace, urgentList, refSummary, sortMode] = await Promise.all([
             fetchAllWorkspaceData(),
             fetchUrgentPayoutRequests(),
             fetchReferralSummary(profile.id),
+            fetchCatalogSortMode(),
           ]);
           setOrders(workspace.orders);
           setProducts(workspace.products);
@@ -228,6 +236,7 @@ export default function DashboardPage() {
           setReferralsCount(refSummary.referralsCount);
           setProReferralsCount(refSummary.proReferralsCount);
           setReferralBonuses(refSummary.bonuses);
+          setCatalogSortMode(sortMode);
           setDataLoading(false);
         }
       }
@@ -485,6 +494,18 @@ export default function DashboardPage() {
             setProReferralsCount(refSummary.proReferralsCount);
             setReferralBonuses(refSummary.bonuses);
           });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_settings" },
+        (payload) => {
+          const row = payload.new as { key?: string; value?: string } | null;
+          if (row?.key === "catalog_sort_mode") {
+            setCatalogSortMode(
+              row.value === "best_sellers" ? "best_sellers" : "alpha"
+            );
+          }
         }
       )
       .subscribe((status) => {
@@ -981,10 +1002,19 @@ export default function DashboardPage() {
     .reduce((sum, o) => sum + o.commissionTotal, 0);
 
   const handleOrderFromProduct = (product: Product) => {
+    if (activeRole !== "revendeur") {
+      setActiveRole("revendeur");
+    }
     openCreateOrderView(product.id);
   };
 
-  const activeCatalogProducts = products.filter((p) => p.isActive !== false);
+  const handleChangeCatalogSortMode = (mode: CatalogSortMode) => {
+    setCatalogSortMode(mode);
+    void updateCatalogSortMode(mode);
+  };
+
+  const sortedProducts = sortCatalogProducts(products, orders, catalogSortMode);
+  const activeCatalogProducts = sortedProducts.filter((p) => p.isActive !== false);
   const isPendingValidation = currentProfile?.status === "en_attente";
   const currentVendorTier = currentProfile?.vendorTier || "simple";
 
@@ -1362,7 +1392,7 @@ export default function DashboardPage() {
               periodOrders={periodOrders}
               periodSelection={periodSelection}
               onChangePeriod={setPeriodSelection}
-              products={products}
+              products={sortedProducts}
               team={team}
               onUpdateTeam={setTeam}
               onAddTeamMember={handleAddTeamMember}
@@ -1373,6 +1403,10 @@ export default function DashboardPage() {
               onUpdateProduct={handleUpdateProduct}
               onAddProduct={handleAddProduct}
               onDeleteProduct={handleDeleteProduct}
+              catalogSortMode={catalogSortMode}
+              onChangeCatalogSortMode={handleChangeCatalogSortMode}
+              onOpenMarketingKit={(prod) => setMarketingProduct(prod)}
+              onOrderProduct={handleOrderFromProduct}
               onRoleChange={(r) => {
                 if (isRealSuperAdmin) setActiveRole(r);
               }}

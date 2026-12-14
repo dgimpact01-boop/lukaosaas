@@ -2,6 +2,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   AdminPermissions,
   AppNotification,
+  CatalogSortMode,
   Order,
   OrderItem,
   Product,
@@ -819,4 +820,40 @@ export async function markAllNotificationsReadInSupabase(
     .update({ read: true })
     .contains("target_roles", [role])
     .eq("read", false);
+}
+
+// ============================================================================
+// RÉGLAGES GLOBAUX (TRI DU CATALOGUE)
+// ============================================================================
+
+export async function fetchCatalogSortMode(): Promise<CatalogSortMode> {
+  const supabase = getSupabaseBrowserClient();
+  const { data, error } = await supabase
+    .from("app_settings")
+    .select("value")
+    .eq("key", "catalog_sort_mode")
+    .maybeSingle();
+
+  if (error || !data?.value) return "alpha";
+  return data.value === "best_sellers" ? "best_sellers" : "alpha";
+}
+
+export async function updateCatalogSortMode(
+  mode: CatalogSortMode
+): Promise<boolean> {
+  const supabase = getSupabaseBrowserClient();
+  const { error } = await supabase.from("app_settings").upsert(
+    {
+      key: "catalog_sort_mode",
+      value: mode,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" }
+  );
+
+  if (error) {
+    console.error("[Lukao Supabase] Erreur mise à jour tri catalogue:", error.message);
+    return false;
+  }
+  return true;
 }
