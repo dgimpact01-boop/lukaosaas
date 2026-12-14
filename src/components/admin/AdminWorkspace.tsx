@@ -595,7 +595,7 @@ export function AdminWorkspace({
   };
 
   const MAX_VIDEO_DURATION_SECONDS = 120; // 2 minutes maximum
-  const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo maximum
+  const MAX_VIDEO_SIZE_BYTES = 200 * 1024 * 1024; // 200 Mo maximum
 
   const formatVideoDuration = (seconds: number): string => {
     const total = Math.max(1, Math.round(seconds));
@@ -638,7 +638,7 @@ export function AdminWorkspace({
     else setEditVideoError(null);
 
     if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      const msg = "La vidéo dépasse la taille maximale autorisée de 50 Mo.";
+      const msg = "La vidéo dépasse la taille maximale autorisée de 200 Mo.";
       if (mode === "new") setNewProdVideoError(msg);
       else setEditVideoError(msg);
       return;
@@ -1659,7 +1659,7 @@ export function AdminWorkspace({
                 {/* 1 Vidéo produit (max 2 min) */}
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-nuit block">
-                    1 Vidéo produit (max 2 min — 50 Mo max)
+                    1 Vidéo produit (max 2 min — 200 Mo max)
                   </label>
 
                   {newProdVideoUrl ? (
@@ -2040,7 +2040,7 @@ export function AdminWorkspace({
                                 </span>
                               </span>
                               <span className="text-[10px] font-bold text-menthe-700 shrink-0">
-                                Max 2 min
+                                Max 2 min • 200 Mo max
                               </span>
                               <input
                                 type="file"
