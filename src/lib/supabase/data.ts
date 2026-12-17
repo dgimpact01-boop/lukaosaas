@@ -478,28 +478,30 @@ export async function updateProductInSupabase(
   const supabase = getSupabaseBrowserClient();
   const dbPatch: Record<string, unknown> = {};
 
-  if (patch.name !== undefined) dbPatch.name = patch.name;
+  if (patch.name !== undefined) dbPatch.name = patch.name.trim() || "Produit";
   if (patch.category !== undefined) dbPatch.category = patch.category;
-  if (patch.description !== undefined) dbPatch.description = patch.description;
-  if (patch.iconType !== undefined) dbPatch.icon_type = patch.iconType;
+  if (patch.description !== undefined) dbPatch.description = patch.description ?? "";
+  if (patch.iconType !== undefined) dbPatch.icon_type = patch.iconType || "watch";
   if (patch.recommendedPrice !== undefined)
-    dbPatch.recommended_price = Math.round(patch.recommendedPrice);
+    dbPatch.recommended_price = Math.max(0, Math.round(patch.recommendedPrice));
   if (patch.commission !== undefined)
-    dbPatch.commission = Math.round(patch.commission);
+    dbPatch.commission = Math.max(0, Math.round(patch.commission));
   if (patch.proGain !== undefined) {
-    dbPatch.pro_gain = Math.round(patch.proGain);
-    dbPatch.commission = Math.round(patch.proGain);
+    dbPatch.pro_gain = Math.max(0, Math.round(patch.proGain));
+    dbPatch.commission = Math.max(0, Math.round(patch.proGain));
   }
   if (patch.simpleGain !== undefined)
-    dbPatch.simple_gain = Math.round(patch.simpleGain);
+    dbPatch.simple_gain = Math.max(0, Math.round(patch.simpleGain));
   if (patch.floorPrice !== undefined)
-    dbPatch.floor_price = Math.round(patch.floorPrice);
+    dbPatch.floor_price = Math.max(0, Math.round(patch.floorPrice));
   if (patch.stockCount !== undefined)
-    dbPatch.stock_count = Math.round(patch.stockCount);
+    dbPatch.stock_count = Math.max(0, Math.round(patch.stockCount));
   if (patch.status !== undefined) dbPatch.status = patch.status;
-  if (patch.isActive !== undefined) dbPatch.is_active = patch.isActive;
-  if (patch.photosCount !== undefined) dbPatch.photos_count = patch.photosCount;
-  if (patch.photos !== undefined) dbPatch.photos = patch.photos;
+  if (patch.isActive !== undefined) dbPatch.is_active = Boolean(patch.isActive);
+  if (patch.photosCount !== undefined)
+    dbPatch.photos_count = Math.min(3, Math.max(0, Math.round(patch.photosCount)));
+  if (patch.photos !== undefined)
+    dbPatch.photos = Array.isArray(patch.photos) ? patch.photos : [];
   if ("profilePhoto" in patch)
     dbPatch.profile_photo = patch.profilePhoto || null;
   if ("videoUrl" in patch) dbPatch.video_url = patch.videoUrl || null;
@@ -507,9 +509,10 @@ export async function updateProductInSupabase(
     dbPatch.video_mime_type = patch.videoMimeType || null;
   if ("videoLabel" in patch)
     dbPatch.video_label = patch.videoLabel || null;
+  // video_duration est NOT NULL dans public.products : toujours envoyer "" au lieu de null
   if ("videoDuration" in patch)
-    dbPatch.video_duration = patch.videoDuration || null;
-  if (patch.pitchText !== undefined) dbPatch.pitch_text = patch.pitchText;
+    dbPatch.video_duration = patch.videoDuration ?? "";
+  if (patch.pitchText !== undefined) dbPatch.pitch_text = patch.pitchText ?? "";
 
   const { data, error } = await supabase
     .from("products")

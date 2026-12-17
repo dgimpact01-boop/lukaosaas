@@ -85,7 +85,10 @@ interface AdminWorkspaceProps {
   onDeleteTeamMember?: (memberId: string) => void;
   onUpdateOrder: (orderId: string, patch: Partial<Order>) => void;
   onSelectOrder?: (order: Order) => void;
-  onUpdateProduct: (productId: string, patch: Partial<Product>) => void;
+  onUpdateProduct: (
+    productId: string,
+    patch: Partial<Product>
+  ) => Promise<boolean> | void;
   onAddProduct: (product: Product) => void;
   onDeleteProduct?: (productId: string) => void;
   catalogSortMode?: CatalogSortMode;
@@ -321,6 +324,8 @@ export function AdminWorkspace({
   const [editVideoDuration, setEditVideoDuration] = useState<string>("");
   const [editVideoError, setEditVideoError] = useState<string | null>(null);
   const [editVideoUploading, setEditVideoUploading] = useState<boolean>(false);
+  const [editSaveError, setEditSaveError] = useState<string | null>(null);
+  const [editSaving, setEditSaving] = useState<boolean>(false);
   const [editPitchText, setEditPitchText] = useState<string>("");
   const editSessionRef = useRef<number>(0);
 
@@ -743,6 +748,8 @@ export function AdminWorkspace({
     setEditVideoDuration("");
     setEditVideoError(null);
     setEditVideoUploading(false);
+    setEditSaveError(null);
+    setEditSaving(false);
     setEditPitchText("");
   };
 
@@ -768,10 +775,15 @@ export function AdminWorkspace({
     setEditVideoDuration(prod.videoUrl ? (prod.videoDuration || "") : "");
     setEditVideoError(null);
     setEditVideoUploading(false);
+    setEditSaveError(null);
+    setEditSaving(false);
     setEditPitchText(prod.pitchText || "");
   };
 
-  const saveEditProduct = (prodId: string) => {
+  const saveEditProduct = async (prodId: string) => {
+    if (editSaving) return;
+    setEditSaveError(null);
+    setEditSaving(true);
     const existingProd = products.find((p) => p.id === prodId);
     const safeName = editName.trim() || existingProd?.name || "Produit";
     const safeDesc = editDescription.trim();
@@ -797,7 +809,7 @@ export function AdminWorkspace({
         ? "bag"
         : "watch";
 
-    onUpdateProduct(prodId, {
+    const result = await onUpdateProduct(prodId, {
       name: safeName,
       category: editCategory,
       description: safeDesc,
@@ -818,6 +830,14 @@ export function AdminWorkspace({
       videoLabel: hasVideo ? (editVideoLabel.trim() || "Vidéo produit (max 2 min)") : "",
       pitchText: editPitchText.trim(),
     });
+
+    if (result === false) {
+      setEditSaving(false);
+      setEditSaveError(
+        "Impossible d'enregistrer ce produit dans la base. Réessayez dans un instant."
+      );
+      return;
+    }
     resetEditProductState();
   };
 
@@ -2308,21 +2328,32 @@ export function AdminWorkspace({
                         </div>
                       </div>
 
+                      {editSaveError && (
+                        <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                          {editSaveError}
+                        </p>
+                      )}
+
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
+                          disabled={editSaving}
                           onClick={resetEditProductState}
-                          className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white font-bold text-nuit"
+                          className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white font-bold text-nuit disabled:opacity-60"
                         >
                           Annuler
                         </button>
                         <button
                           type="button"
-                          disabled={editVideoUploading}
-                          onClick={() => saveEditProduct(prod.id)}
+                          disabled={editVideoUploading || editSaving}
+                          onClick={() => void saveEditProduct(prod.id)}
                           className="px-3.5 py-1.5 rounded-lg bg-menthe text-white font-extrabold disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                          {editVideoUploading ? "Téléversement vidéo..." : "Enregistrer"}
+                          {editVideoUploading
+                            ? "Téléversement vidéo..."
+                            : editSaving
+                            ? "Enregistrement..."
+                            : "Enregistrer"}
                         </button>
                       </div>
                     </div>

@@ -124,6 +124,7 @@ export default function DashboardPage() {
   const currentProfileRef = useRef<TeamMember | null>(null);
   const lastSilentSyncRef = useRef<number>(0);
   const silentSyncInFlightRef = useRef<boolean>(false);
+  const pendingProductSavesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     currentProfileRef.current = currentProfile;
@@ -154,7 +155,17 @@ export default function DashboardPage() {
         fetchCatalogSortMode(),
       ]);
       setOrders(workspace.orders);
-      setProducts(workspace.products);
+      setProducts((prev) => {
+        if (pendingProductSavesRef.current.size === 0) {
+          return workspace.products;
+        }
+        const prevById = new Map(prev.map((p) => [p.id, p]));
+        return workspace.products.map((remote) =>
+          pendingProductSavesRef.current.has(remote.id) && prevById.has(remote.id)
+            ? prevById.get(remote.id)!
+            : remote
+        );
+      });
       setTeam(workspace.team);
       setNotifications(workspace.notifications);
       setUrgentRequests(urgentList);
@@ -855,12 +866,31 @@ export default function DashboardPage() {
     void markAllNotificationsReadInSupabase(activeRole);
   };
 
-  // Mise à jour / ajout produit -> Supabase
-  const handleUpdateProduct = (productId: string, patch: Partial<Product>) => {
+  // Mise à jour / ajout produit -> Supabase (avec réconciliation fiable et protection contre sync concurrente)
+  const handleUpdateProduct = async (
+    productId: string,
+    patch: Partial<Product>
+  ): Promise<boolean> => {
+    pendingProductSavesRef.current.add(productId);
     setProducts((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, ...patch } : p))
     );
-    void updateProductInSupabase(productId, patch);
+    try {
+      const saved = await updateProductInSupabase(productId, patch);
+      if (saved) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === productId ? saved : p))
+        );
+        return true;
+      }
+      console.error(
+        "[Lukao] Échec persistance produit dans Supabase:",
+        productId
+      );
+      return false;
+    } finally {
+      pendingProductSavesRef.current.delete(productId);
+    }
   };
 
   const handleAddProduct = (newProduct: Product) => {
