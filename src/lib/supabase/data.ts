@@ -142,7 +142,11 @@ export function mapProfileRow(row: ProfileRow): TeamMember {
 }
 
 export function mapProductRow(row: ProductRow): Product {
-  const photos = Array.isArray(row.photos) ? row.photos.filter(Boolean) : [];
+  const rawPhotos = Array.isArray(row.photos) ? row.photos : [];
+  const photoSlots = [0, 1, 2].map((i) =>
+    typeof rawPhotos[i] === "string" ? rawPhotos[i].trim() : ""
+  );
+  const nonEmptyPhotos = photoSlots.filter(Boolean);
   const baseCommission = Number(row.commission) || 0;
   const proGain =
     row.pro_gain !== null && row.pro_gain !== undefined
@@ -167,9 +171,9 @@ export function mapProductRow(row: ProductRow): Product {
     isActive: row.is_active !== false,
     iconType: row.icon_type || "watch",
     iconBg: row.icon_bg || "bg-menthe-50 text-menthe-700 border-menthe/30",
-    photosCount: photos.length > 0 ? photos.length : Number(row.photos_count) || 0,
-    photos: photos.length > 0 ? photos : undefined,
-    profilePhoto: row.profile_photo || photos[0] || undefined,
+    photosCount: nonEmptyPhotos.length > 0 ? nonEmptyPhotos.length : Number(row.photos_count) || 0,
+    photos: nonEmptyPhotos.length > 0 ? photoSlots : undefined,
+    profilePhoto: row.profile_photo || nonEmptyPhotos[0] || undefined,
     videoDuration: row.video_duration || "",
     videoFormat: row.video_format || "Format Statut WhatsApp",
     videoUrl: row.video_url || undefined,
@@ -477,6 +481,7 @@ export async function updateProductInSupabase(
   if (patch.name !== undefined) dbPatch.name = patch.name;
   if (patch.category !== undefined) dbPatch.category = patch.category;
   if (patch.description !== undefined) dbPatch.description = patch.description;
+  if (patch.iconType !== undefined) dbPatch.icon_type = patch.iconType;
   if (patch.recommendedPrice !== undefined)
     dbPatch.recommended_price = Math.round(patch.recommendedPrice);
   if (patch.commission !== undefined)
@@ -495,7 +500,7 @@ export async function updateProductInSupabase(
   if (patch.isActive !== undefined) dbPatch.is_active = patch.isActive;
   if (patch.photosCount !== undefined) dbPatch.photos_count = patch.photosCount;
   if (patch.photos !== undefined) dbPatch.photos = patch.photos;
-  if (patch.profilePhoto !== undefined)
+  if ("profilePhoto" in patch)
     dbPatch.profile_photo = patch.profilePhoto || null;
   if ("videoUrl" in patch) dbPatch.video_url = patch.videoUrl || null;
   if ("videoMimeType" in patch)

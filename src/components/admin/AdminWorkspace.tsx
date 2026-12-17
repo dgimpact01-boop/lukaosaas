@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   ClipboardList,
@@ -312,6 +312,9 @@ export function AdminWorkspace({
   const [editSimpleGain, setEditSimpleGain] = useState<number>(0);
   const [editStock, setEditStock] = useState<number>(0);
   const [editPhotos, setEditPhotos] = useState<string[]>(["", "", ""]);
+  const [editName, setEditName] = useState<string>("");
+  const [editCategory, setEditCategory] = useState<Product["category"]>("Électronique");
+  const [editDescription, setEditDescription] = useState<string>("");
   const [editVideoUrl, setEditVideoUrl] = useState<string>("");
   const [editVideoMime, setEditVideoMime] = useState<string>("video/mp4");
   const [editVideoLabel, setEditVideoLabel] = useState<string>("");
@@ -319,6 +322,7 @@ export function AdminWorkspace({
   const [editVideoError, setEditVideoError] = useState<string | null>(null);
   const [editVideoUploading, setEditVideoUploading] = useState<boolean>(false);
   const [editPitchText, setEditPitchText] = useState<string>("");
+  const editSessionRef = useRef<number>(0);
 
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [newProdName, setNewProdName] = useState("");
@@ -577,7 +581,10 @@ export function AdminWorkspace({
     mode: "new" | "edit"
   ) => {
     if (!file) return;
+    const sessionId = mode === "edit" ? editSessionRef.current : -1;
     const uploaded = await uploadMarketingMedia(file, "photos");
+    if (mode === "edit" && editSessionRef.current !== sessionId) return;
+
     if (uploaded?.publicUrl) {
       if (mode === "new") {
         setNewProdPhotos((prev) => {
@@ -597,6 +604,7 @@ export function AdminWorkspace({
 
     const reader = new FileReader();
     reader.onload = () => {
+      if (mode === "edit" && editSessionRef.current !== sessionId) return;
       const result = typeof reader.result === "string" ? reader.result : "";
       if (mode === "new") {
         setNewProdPhotos((prev) => {
@@ -663,6 +671,7 @@ export function AdminWorkspace({
     mode: "new" | "edit"
   ) => {
     if (!file) return;
+    const sessionId = mode === "edit" ? editSessionRef.current : -1;
     if (mode === "new") setNewProdVideoError(null);
     else setEditVideoError(null);
 
@@ -674,6 +683,7 @@ export function AdminWorkspace({
     }
 
     const detectedSeconds = await readVideoDuration(file);
+    if (mode === "edit" && editSessionRef.current !== sessionId) return;
     if (
       detectedSeconds !== null &&
       detectedSeconds > MAX_VIDEO_DURATION_SECONDS + 0.5
@@ -705,6 +715,7 @@ export function AdminWorkspace({
     }
 
     const uploaded = await uploadMarketingMedia(file, "videos");
+    if (mode === "edit" && editSessionRef.current !== sessionId) return;
     const finalUrl = uploaded?.publicUrl || localPreviewUrl;
     const mime = uploaded?.mimeType || localMime;
 
@@ -719,8 +730,28 @@ export function AdminWorkspace({
     }
   };
 
+  const resetEditProductState = () => {
+    editSessionRef.current += 1;
+    setEditingProdId(null);
+    setEditName("");
+    setEditCategory("Électronique");
+    setEditDescription("");
+    setEditPhotos(["", "", ""]);
+    setEditVideoUrl("");
+    setEditVideoMime("video/mp4");
+    setEditVideoLabel("");
+    setEditVideoDuration("");
+    setEditVideoError(null);
+    setEditVideoUploading(false);
+    setEditPitchText("");
+  };
+
   const startEditProduct = (prod: Product) => {
+    editSessionRef.current += 1;
     setEditingProdId(prod.id);
+    setEditName(prod.name || "");
+    setEditCategory(prod.category || "Électronique");
+    setEditDescription(prod.description || "");
     setEditRecommended(prod.recommendedPrice);
     setEditFloor(prod.floorPrice);
     setEditProGain(prod.proGain ?? prod.commission);
@@ -741,15 +772,36 @@ export function AdminWorkspace({
   };
 
   const saveEditProduct = (prodId: string) => {
+    const existingProd = products.find((p) => p.id === prodId);
+    const safeName = editName.trim() || existingProd?.name || "Produit";
+    const safeDesc = editDescription.trim();
     const safeRec = Math.max(0, editRecommended);
     const safeFloor = Math.min(safeRec, Math.max(0, editFloor));
     const safeProGain = Math.max(0, editProGain);
     const safeSimpleGain = Math.max(0, editSimpleGain);
     const safeStock = Math.max(0, editStock);
-    const cleanedPhotos = editPhotos.filter(Boolean);
-    const chosenProfile = pickProfilePhoto(editPhotos);
+    const normalizedSlots = [
+      editPhotos[0] || "",
+      editPhotos[1] || "",
+      editPhotos[2] || "",
+    ];
+    const cleanedPhotos = normalizedSlots.filter(Boolean);
+    const chosenProfile = pickProfilePhoto(normalizedSlots);
     const hasVideo = Boolean(editVideoUrl);
+    const iconType: Product["iconType"] =
+      editCategory === "Maison"
+        ? "blender"
+        : editCategory === "Beauté & Bien-être"
+        ? "serum"
+        : editCategory === "Mode"
+        ? "bag"
+        : "watch";
+
     onUpdateProduct(prodId, {
+      name: safeName,
+      category: editCategory,
+      description: safeDesc,
+      iconType,
       recommendedPrice: safeRec,
       floorPrice: safeFloor,
       commission: safeProGain,
@@ -757,16 +809,16 @@ export function AdminWorkspace({
       simpleGain: safeSimpleGain,
       stockCount: safeStock,
       status: safeStock > 0 ? "disponible" : "rupture",
-      photos: editPhotos,
+      photos: normalizedSlots,
       profilePhoto: chosenProfile,
-      photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 3,
+      photosCount: cleanedPhotos.length > 0 ? cleanedPhotos.length : 0,
       videoUrl: hasVideo ? editVideoUrl : undefined,
       videoMimeType: hasVideo ? (editVideoMime || "video/mp4") : undefined,
       videoDuration: hasVideo ? (editVideoDuration || "max 2 min") : "",
       videoLabel: hasVideo ? (editVideoLabel.trim() || "Vidéo produit (max 2 min)") : "",
       pitchText: editPitchText.trim(),
     });
-    setEditingProdId(null);
+    resetEditProductState();
   };
 
   const adjustStock = (prod: Product, delta: number) => {
@@ -1983,6 +2035,51 @@ export function AdminWorkspace({
 
                   {isEditing ? (
                     <div className="p-3 rounded-xl bg-[#F5F6F8] border border-[#E5E7EB] space-y-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Nom du produit (titre) *
+                          </label>
+                          <input
+                            type="text"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            placeholder="Nom du produit..."
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg text-base sm:text-xs font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                            Catégorie
+                          </label>
+                          <select
+                            value={editCategory}
+                            onChange={(e) =>
+                              setEditCategory(e.target.value as Product["category"])
+                            }
+                            className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg text-base sm:text-xs font-bold text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                          >
+                            <option value="Électronique">Électronique</option>
+                            <option value="Maison">Maison</option>
+                            <option value="Beauté & Bien-être">Beauté &amp; Bien-être</option>
+                            <option value="Mode">Mode</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-nuit-500 block mb-1">
+                          Description du produit
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="Caractéristiques principales..."
+                          className="w-full p-2 bg-white border border-[#E5E7EB] rounded-lg text-base sm:text-xs text-nuit focus:outline-none focus:ring-2 focus:ring-menthe"
+                        />
+                      </div>
+
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="text-[10px] font-bold text-nuit-500 block mb-1">
@@ -2096,13 +2193,14 @@ export function AdminWorkspace({
                                     type="file"
                                     accept="image/*"
                                     className="hidden"
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                       handlePhotoFileChange(
                                         idx,
                                         e.target.files?.[0],
                                         "edit"
-                                      )
-                                    }
+                                      );
+                                      e.target.value = "";
+                                    }}
                                   />
                                 </label>
                               )}
@@ -2213,7 +2311,7 @@ export function AdminWorkspace({
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => setEditingProdId(null)}
+                          onClick={resetEditProductState}
                           className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white font-bold text-nuit"
                         >
                           Annuler
